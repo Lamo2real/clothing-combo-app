@@ -50,9 +50,9 @@ const BUILDS: Record<ShoeKind, Build> = {
   oxford: { width: 0.0465, top: 0.099, vamp: 0.93, heelUp: 0.03, foreUp: 0.013, thick: 0.01, spring: 0.008, welt: WELT * 0.65 },
   derby: { width: 0.047, top: 0.099, vamp: 0.96, heelUp: 0.03, foreUp: 0.0135, thick: 0.0105, spring: 0.008, welt: WELT * 0.72 },
   loafer: { width: 0.0465, top: 0.091, vamp: 0.88, heelUp: 0.025, foreUp: 0.0105, thick: 0.008, spring: 0.007, welt: WELT * 0.5 },
-  chelsea: { width: 0.047, top: 0.098, vamp: 0.95, heelUp: 0.033, foreUp: 0.0135, thick: 0.0105, spring: 0.009, welt: WELT * 0.65 },
+  chelsea: { width: 0.046, top: 0.098, vamp: 0.93, heelUp: 0.033, foreUp: 0.0135, thick: 0.0105, spring: 0.009, welt: WELT * 0.65 },
   chukka: { width: 0.048, top: 0.098, vamp: 0.98, heelUp: 0.03, foreUp: 0.0155, thick: 0.0125, spring: 0.008, welt: WELT * 0.72 },
-  sneaker: { width: 0.048, top: 0.096, vamp: 0.95, heelUp: 0.03, foreUp: 0.022, thick: 0, spring: 0.011, welt: 0.0024 },
+  sneaker: { width: 0.0455, top: 0.091, vamp: 0.84, heelUp: 0.026, foreUp: 0.017, thick: 0, spring: 0.009, welt: 0.0016 },
   runner: { width: 0.05, top: 0.097, vamp: 0.98, heelUp: 0.04, foreUp: 0.026, thick: 0, spring: 0.015, welt: 0.003 },
 };
 
@@ -71,7 +71,7 @@ export function lastOf(kind: ShoeKind): Last {
   const ahead = (t: number) => sole(t) + rise * table([...VAMP, [1, 0.13]], t) * lerp(1, b.vamp, smoothstep(from, 0.6, t));
   return {
     // The heel is fuller than the reference's, to go round the mannequin's ankle; both ends close round.
-    w: (t) => b.width * table([[0, 0.24], ...PLAN, [1, 0.14]], t) ** lerp(0.45, 1, smoothstep(0.3, 0.66, t)),
+    w: (t) => b.width * table([[0, 0.13], ...PLAN, [1, 0.13]], t) ** lerp(0.45, 1, smoothstep(0.3, 0.66, t)),
     mid: (t) => -0.0042 * table(BEND, t),
     h: (t) => (t <= from ? behind(t) : ahead(t)),
     sole,
@@ -122,7 +122,7 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
   const last = lastOf(kind);
   const b = new Builder();
   const boot = kind === "chelsea" || kind === "chukka";
-  const shaftTop = kind === "chelsea" ? 0.185 : 0.142;
+  const shaftTop = kind === "chelsea" ? 0.185 : 0.132;
 
   for (const side of [1, -1]) {
     const at = (x: number, y: number, z: number) => world(side, x, y, z);
@@ -195,23 +195,30 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
       const round = loopLocal.map(([x, y, z]) => segCoords(leg, at(x, y, z)).th);
       const turn = Math.sign(round.reduce((s, th, i) => s + angDiff(round[(i + 1) % round.length]!, th), 0)) || 1;
       const start = round.reduce((s, th, i) => s + angDiff(th, round[0]! + (turn * TAU * i) / round.length), round[0]!) ;
+      // Never lower than just under the rim beside it, so that the mouth is closed and nothing is seen into.
       const meet = (grow: number, level: number, ao: number) => {
-        const r = loopLocal.map((_, i) => {
+        const r = loopLocal.map((q, i) => {
           const th = round[0]! + (start - round[0]!) / round.length + (turn * TAU * i) / round.length;
-          const p = segPoint(leg, level, th, stack.grids[leg].get(level, th) + grow);
+          const y = Math.max(level, q[1] - 0.004);
+          const p = segPoint(leg, y, th, stack.grids[leg].get(y, th) + grow);
           return b.vtx(p, 0.5, 0.5, 0, 0, -1, 0, 0, ao);
         });
         r.push(r[0]!);
         return r;
       };
-      // Down to just inside the ankle, level all round, where the mannequin's own skin takes over.
-      // It goes on up as one smooth tube: the mannequin's ankle, cut off where the shoe ends, showed as
-      // a torn grey patch.
-      const lit = ankle === "shaded" ? [0.9, 0.8, 0.55] : [1, 1, 1];
-      const up = ankle
-        ? [meet(0.0008, 0.064, lit[0]!), meet(0.0008, 0.085, lit[0]!), meet(0.0008, 0.11, lit[1]!), meet(0.0008, 0.138, lit[2]!), meet(0.0012, ANKLE_TOP, lit[2]!)]
-        : [meet(-0.002, 0.068, 0.96)];
-      b.surface([inner, ...up], () => [0, 1, 0], Group.Detail, colours.skin);
+      // Under a trouser leg the ankle goes on up as one smooth tube in the sock's shade: the mannequin's own,
+      // cut off where the shoe ends, showed as a torn grey patch. A bare leg is the mannequin's all the way
+      // into the shoe: the tube stays inside it, where its edge cannot read as a band round the ankle.
+      const up = ankle === "shaded"
+        ? [meet(0.0008, 0.064, 0.9), meet(0.0008, 0.085, 0.9), meet(0.0008, 0.11, 0.8), meet(0.0008, 0.138, 0.55), meet(0.0012, ANKLE_TOP, 0.55)]
+        : ankle
+          ? [meet(-0.018, 0.064, 0.96), meet(-0.018, 0.115, 1), meet(-0.018, ANKLE_TOP, 1)]
+          : [meet(-0.002, 0.068, 0.96)];
+      // Between the lining and the ankle is the inside of the shoe, in its own shade: in the skin's colour
+      // it read as a pale band lying round the leg.
+      const inside: Rgb = ankle ? [colours.trim[0] * 0.6, colours.trim[1] * 0.6, colours.trim[2] * 0.6] : colours.skin;
+      b.surface([inner, up[0]!], () => [0, 1, 0], Group.Detail, inside);
+      b.surface(up, () => [0, 1, 0], Group.Detail, colours.skin);
     }
     // Heel and toe ends.
     for (const [row, t, dir] of [[rows[0]!, 0, -1], [rows[K]!, 1, 1]] as const) {
@@ -251,7 +258,7 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
       ];
     if (sporty) {
       // The tread's own strip, a shade darker than the cup above it.
-      b.surface(wall.slice(0, 3), axis, Group.Detail, shade(colours.sole, 0.45));
+      b.surface(wall.slice(0, 3), axis, Group.Detail, shade(colours.sole, kind === "runner" ? 0.45 : 0.8));
       b.surface(wall.slice(2), axis, Group.Detail, colours.sole);
     } else b.surface(wall, axis, Group.Detail, colours.sole);
     const under = (ring: Vtx[], count: number, colour: Rgb) => {
@@ -395,18 +402,25 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
       strip(0.43, 0.7, PI / 2 - 0.6, PI / 2 - 0.15, 0.0026);
       strip(0.43, 0.7, PI / 2 + 0.15, PI / 2 + 0.6, 0.0026);
       laces(0.455, 0.67, 5, 0.27, colours.lace, true);
-      // The heel tab, and the seam that sets the toe apart.
+      // The heel tab; a running shoe has its toe and side overlays, a leather sneaker is left clean.
       strip(0.01, 0.12, 0.3, PI - 0.3, 0.0024, kind === "runner" ? Group.Detail : Group.Cloth, kind === "runner" ? colours.trim : WHITE);
-      line(Array.from({ length: 13 }, (_, i) => {
-        const a = -PI / 2 + (PI * i) / 12;
-        return [0.76 + 0.09 * Math.cos(a), PI / 2 + 1.46 * Math.sin(a)] as [number, number];
-      }), 0.0004, 0.0011, Group.Detail, dark(1.1), 3);
-      both([[0.7, 0.62], [0.55, 0.85], [0.34, 0.95], [0.16, 0.75], [0.1, 0.45]], 0.0005, kind === "runner" ? 0.0026 : 0.001, dark(1.1));
+      if (kind === "runner") {
+        line(Array.from({ length: 13 }, (_, i) => {
+          const a = -PI / 2 + (PI * i) / 12;
+          return [0.76 + 0.09 * Math.cos(a), PI / 2 + 1.46 * Math.sin(a)] as [number, number];
+        }), 0.0004, 0.0011, Group.Detail, dark(1.1), 3);
+      }
+      both([[0.7, 0.62], [0.55, 0.85], [0.34, 0.95], [0.16, 0.75], [0.1, 0.45]], 0.0005, kind === "runner" ? 0.0026 : 0.0007, dark(1.1));
     }
 
-    // A chukka's quarters lie over the vamp and run back to the sole.
-    if (kind === "chukka") both([[0.47, 0.06], [0.46, 0.5], [0.39, 0.9], [0.33, 1.56]], 0.0013, 0.0012, dark(0.8));
-
+    // A chukka's two quarters lie over the vamp, laced open through two eyelets in front of where a trouser
+    // hem falls, and run back to the sole.
+    if (kind === "chukka") {
+      strip(0.43, 0.62, PI / 2 - 0.66, PI / 2 - 0.14, 0.0026);
+      strip(0.43, 0.62, PI / 2 + 0.14, PI / 2 + 0.66, 0.0026);
+      laces(0.47, 0.57, 2, 0.26, colours.lace, false);
+      both([[0.62, 0.14], [0.62, 0.5], [0.52, 0.75], [0.4, 1.05], [0.33, 1.56]], 0.0016, 0.0016, dark(0.7));
+    }
     if (boot) {
       // The shaft round the ankle, over the top of the upper.
       const n = 40;
@@ -422,14 +436,16 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
         r.push(r[0]!);
         return r;
       };
-      const stations: [number, number, number, number, number][] = [
+      // A chelsea's shaft is close; a chukka's is short and stands a little open.
+      const slim = kind === "chelsea" ? 0.0022 : 0;
+      const stations: [number, number, number, number, number][] = ([
         [0.058, 0.0435, 0.058, 0.005, 0.9], [0.075, 0.043, 0.055, 0.004, 1], [0.095, 0.0405, 0.0485, 0.001, 1],
         [0.12, 0.0405, 0.046, 0, 1], [shaftTop - 0.02, 0.042, 0.047, 0, 1], [shaftTop, 0.0432, 0.0485, 0, 0.95],
-      ];
+      ] as const).map(([y, rx, rz, zo, ao]) => [y, rx - (y > 0.08 ? slim : 0), rz - (y > 0.08 ? slim : 0), zo, ao]);
       const shaft = stations.map(([y, rx, rz, zo, ao]) => ring(y, rx, rz, zo, ao));
       const axis = (p: V3): V3 => sub(p, legAxis(side, p[1]));
       b.surface(shaft, axis);
-      const lip = ring(shaftTop + 0.001, 0.04, 0.045, 0, 0.7), deep = ring(shaftTop - 0.03, 0.038, 0.043, 0, 0.25);
+      const lip = ring(shaftTop + 0.001, 0.04 - slim, 0.045 - slim, 0, 0.7), deep = ring(shaftTop - 0.03, 0.038 - slim, 0.043 - slim, 0, 0.25);
       b.surface([shaft[shaft.length - 1]!, lip, deep], axis);
       const onShaft = (y: number, a: number, lift: number): V3 => {
         const rx = table(stations.map((q) => [q[0], q[1]] as const), y) + lift;
@@ -440,23 +456,18 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
         // Elastic gussets at both sides, and the pull tab at the back.
         for (const a0 of [PI / 2, -PI / 2]) {
           const cells = Array.from({ length: 9 }, (_, i) => {
-            const y = lerp(0.082, shaftTop - 0.003, i / 8), half = lerp(0.18, 0.5, i / 8);
+            const y = lerp(0.064, shaftTop - 0.003, i / 8), half = lerp(0.16, 0.66, i / 8);
             return Array.from({ length: 9 }, (_, j) => {
               const p = onShaft(y, a0 + lerp(-half, half, j / 8), j === 0 || j === 8 ? 0.0004 : 0.0018 + (j % 2) * 0.0007);
               return b.vtx(p, 0.2, 0.5, 0, 0, -1, 0, 0, j % 2 ? 1 : 0.75);
             });
           });
-          b.surface(cells, axis, Group.Detail, colours.trim);
+          b.surface(cells, axis, Group.Detail, dark(0.75));
         }
-        b.tube([onShaft(shaftTop - 0.025, PI, 0.002), onShaft(shaftTop + 0.016, PI, 0.001), onShaft(shaftTop + 0.016, PI - 0.18, 0.001), onShaft(shaftTop - 0.025, PI - 0.18, 0.002)], 0.0028, 6, Group.Detail, colours.trim);
+        b.tube([onShaft(shaftTop - 0.028, PI + 0.17, 0.0016), onShaft(shaftTop + 0.012, PI + 0.14, 0.001), onShaft(shaftTop + 0.019, PI, 0.001), onShaft(shaftTop + 0.012, PI - 0.14, 0.001), onShaft(shaftTop - 0.028, PI - 0.17, 0.0016)], 0.0022, 6, Group.Detail, colours.trim);
       } else {
         // The shaft's edge, bound like the low shoes' mouth.
         b.tube(Array.from({ length: 21 }, (_, i) => onShaft(shaftTop, (TAU * i) / 20, 0.0006)), 0.0015, 4, Group.Detail, colours.trim);
-        for (const y of [0.104, 0.124]) {
-          for (const s of [1, -1]) b.disc(onShaft(y, s * 0.3, 0.001), sub(onShaft(y, s * 0.3, 0.02), onShaft(y, s * 0.3, 0)), 0.0042, 0.002, 8, Group.Metal, colours.metal);
-          b.tube([onShaft(y, -0.3, 0.003), onShaft(y, 0, 0.005), onShaft(y, 0.3, 0.003)], 0.0019, 6, Group.Detail, colours.lace);
-        }
-        b.tube(Array.from({ length: 6 }, (_, i) => onShaft(lerp(0.075, shaftTop, i / 5), lerp(0.14, 0.5, i / 5), 0.0012)), 0.0016, 4, Group.Detail, colours.trim);
       }
     }
   }
@@ -484,7 +495,7 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
   };
 
   // The ankle runs on down into the shoe: an edge cut in the body above the shoe's mouth would show as teeth.
-  const bare = ankle ? ANKLE_TOP - 0.02 : boot ? shaftTop - 0.025 : 0.045;
+  const bare = ankle === "shaded" ? ANKLE_TOP - 0.02 : boot ? shaftTop - 0.025 : 0.045;
   // The whole foot goes: the lining and the ankle above it close the mouth, and no toe can come through.
   const covers: Hidden = (seg, m) => seg === 5 || ((seg === segCode("legL") || seg === segCode("legR")) && m < bare);
   return { builder: b, covers };
