@@ -68,6 +68,8 @@ export interface TopStyle {
   shoulder: number;
   /** Half-width at the shoulder seam of a made-up shoulder: a straight line from the neck. 0 = follows the body. */
   line: number;
+  /** The same line for a shirt, polo or tee, whose shoulder seam is soft: it hangs from it, not from the chest. */
+  yoke: number;
   /** Radius of a long sleeve at the upper arm. */
   sleeveTop: number;
   /** How far under the button an open front stays closed before the quarters part. */
@@ -129,23 +131,25 @@ export function topStyle(g: Pick<SceneGarment, "template" | "sub" | "fit" | "tex
     neck: "crew", sleeve: 0.215, hem: 0.92, ease: e, sleeveEase: e * 0.55 + 0.004, cuffR: 0.054 + e * 0.6,
     taper: { slim: 0.34, straight: 0.17, relaxed: 0.07, wide: 0.05, oversized: 0.02 }[fit],
     ribHem: false, ribCuff: false, openTop: 0, openHem: 0, buttons: 0, lapel: 0, cuffBand: false,
-    shoulder: 0, line: 0, sleeveTop: 0.047 + e * 0.3, cutaway: 0.06, crumple: CRUMPLE[g.texture] ?? 1, drape: 0, waist: 0, flare: 0,
+    shoulder: 0, line: 0, yoke: 0, sleeveTop: 0.047 + e * 0.3, cutaway: 0.06, crumple: CRUMPLE[g.texture] ?? 1, drape: 0, waist: 0, flare: 0,
     cloth: "Soft", full: FULL[fit],
   };
   const long = { sleeve: 0.6, cuffR: 0.037 + e * 0.35 };
+  // Shirts, polos and tees fall from the shoulders and the chest with ease: the chest under them is not moulded.
+  const soft = { yoke: 0.214 + loose * 0.006, drape: 0.85 };
   switch (g.template) {
     case "tee":
-      return base;
+      return { ...base, ...soft };
     case "polo": {
       const longSleeve = g.sub.startsWith("long-sleeve");
       return {
-        ...base, neck: "polo", placket: "short", buttons: 3, ribHem: g.sub !== "pique polo", ribCuff: true,
+        ...base, ...soft, neck: "polo", placket: "short", buttons: 3, ribHem: g.sub !== "pique polo", ribCuff: true,
         hem: 0.935, sleeve: longSleeve ? 0.6 : 0.215, cuffR: longSleeve ? 0.035 + e * 0.2 : 0.05 + e * 0.35,
       };
     }
     case "shirt":
       return {
-        ...base, ...long, neck: "shirt", placket: "full", buttons: 7, cuffBand: true, hem: 0.875,
+        ...base, ...soft, ...long, neck: "shirt", placket: "full", buttons: 7, cuffBand: true, hem: 0.875,
         cuffR: 0.033 + e * 0.2, sleeveEase: e * 0.7 + 0.005,
         chestPockets: g.sub === "flannel shirt" || g.sub === "oxford shirt",
       };

@@ -48,6 +48,42 @@ export function pelvisShape(st: LegStyle, folds = true): RadiusGrid {
   });
 }
 
+/** How far a ring of cloth reaches behind the figure: the line the side view draws. */
+function behind(g: RadiusGrid, i: number) {
+  const m = g.m(i);
+  let far = 0;
+  for (let j = 0; j < g.cols; j++) {
+    const th = g.th(j);
+    if (Math.cos(th) < 0) far = Math.max(far, -segPoint(g.seg, m, th, g.data[i * g.cols + j]!)[2]);
+  }
+  return far;
+}
+
+/** Where the seat stands furthest out. */
+const SEAT = 0.925;
+
+/**
+ * Cloth does not follow the body in under the seat: it hangs from its fullest point in one straight line
+ * into the leg. Lets the back of a pelvis or a leg out to that line wherever it falls inside it.
+ */
+function drop(st: LegStyle, g: RadiusGrid, apex: number) {
+  if (st.jogger) return g;
+  const knee = 0.102 + 1.1 * Math.max(0, st.hemR - 0.067);
+  for (let i = 0; i < g.rows; i++) {
+    const m = g.m(i);
+    if (m > SEAT || m < 0.3) continue;
+    // Straight down from the seat to mid thigh, then one straight run to the back of the knee.
+    const line = m > 0.74 ? apex - 0.001 : m > 0.5 ? lerp(knee, apex - 0.001, (m - 0.5) / 0.24) : lerp(knee - 0.008, knee, (m - 0.3) / 0.2);
+    const out = line - behind(g, i);
+    if (out <= 0) continue;
+    for (let j = 0; j < g.cols; j++) g.data[i * g.cols + j] = g.data[i * g.cols + j]! + out * smoothstep(1.35, 2.7, Math.abs(g.th(j)));
+  }
+  return g;
+}
+
+/** The seat's depth on this pelvis. */
+const seatDepth = (pelvis: RadiusGrid) => behind(pelvis, Math.round(((SEAT - pelvis.lo) / (pelvis.hi - pelvis.lo)) * (pelvis.rows - 1)));
+
 export function legFold(st: LegStyle, m: number, th: number, side: number): number {
   const at = Math.abs(th);
   // The measured knee and break follow this pair's own hem.
@@ -58,7 +94,7 @@ export function legFold(st: LegStyle, m: number, th: number, side: number): numb
     const y = m - st.hemFront;
     // One soft fold across the front where the hem rests on the shoe, slanting, with a hollow under it.
     // Front only: carried round the leg it read as a ring, or a bag.
-    f += bump(th, 0.95) * st.break * (0.0105 * bump(y - 0.062 - 0.022 * th * side, 0.018) - 0.0068 * bump(y - 0.033 - 0.014 * th * side, 0.013));
+    f += bump(th, 0.95) * st.break * (0.0085 * bump(y - 0.066 - 0.022 * th * side, 0.022) - 0.0048 * bump(y - 0.034 - 0.014 * th * side, 0.019));
     // And a shallower second one round the back of the ankle, so that the leg does not end as a pipe.
     f += bump(at - PI, 1.1) * st.break * 0.0045 * bump(y - 0.052 + 0.012 * th * side, 0.02);
   }
@@ -88,7 +124,7 @@ export function legShape(st: LegStyle, side: number, fold: typeof legFold | fals
     // A pressed line down the front and the back.
     if (st.crease) {
       const fade = smoothstep(0.9, 0.74, m);
-      r += (0.007 * bump(th, 0.11) + 0.0055 * bump(Math.abs(th) - PI, 0.11)) * fade;
+      r += (0.0028 * bump(th, 0.11) + 0.0055 * bump(Math.abs(th) - PI, 0.11)) * fade;
       r -= 0.0018 * (bump(th - 0.34, 0.16) + bump(th + 0.34, 0.16) + bump(Math.abs(th) - PI + 0.34, 0.16)) * fade;
     }
     // Cloth with room in it falls in a few long soft flutes rather than as a stiff pipe.
@@ -108,7 +144,29 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
   const regions = legRegions(st);
   const [pelvisR, legLR, legRR] = [regions[0]!, regions[1]!, regions[2]!];
   const pelvis = stack.lay(pelvisShape(st));
-  const legs = [stack.lay(legShape(st, 1, legFold)), stack.lay(legShape(st, -1, legFold))];
+  const apex = seatDepth(pelvis);
+  drop(st, pelvis, apex);
+  const legs = [1, -1].map((side) => drop(st, stack.lay(legShape(st, side, legFold)), apex));
+  // A long leg is cut to the shoe it is worn with: the hem rests on the vamp in front and stops short of
+  // the floor behind, so that the heel shows. One smooth curve all round, never a trace of the last.
+  const long = st.hemFront < 0.2 && !st.jogger;
+  const hems = [1, -1].map((side) => {
+    if (!long || !stack.shoe) return { hemFront: st.hemFront, hemBack: st.hemBack };
+    const seg: Seg = side > 0 ? "legL" : "legR";
+    const grid = legs[side > 0 ? 0 : 1]!;
+    const hemBack = Math.max(st.hemBack + 0.01, 0.064);
+    let hemFront = hemBack + 0.018;
+    for (let th = -1.3; th <= 1.3; th += 0.1) {
+      const w = smoothstep(0, 1, (1 + Math.cos(th)) / 2);
+      let y = 0.085;
+      for (let n = 0; n < 2; n++) {
+        const p = segPoint(seg, y, th, grid.get(y, th) - 0.005);
+        y = stack.shoe(side, p[0], p[2]) + 0.005;
+      }
+      hemFront = Math.max(hemFront, (y - hemBack * (1 - w)) / w);
+    }
+    return { hemFront: Math.min(hemFront, 0.112), hemBack };
+  });
   const outFromAxis = (p: V3): V3 => [p[0], 0, p[2] - torsoZ(p[1])];
 
   // ---- pelvis
@@ -142,6 +200,7 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     const seg: Seg = side > 0 ? "legL" : "legR";
     const region = side > 0 ? legLR : legRR;
     const grid = legs[side > 0 ? 0 : 1]!;
+    const cut: LegStyle = { ...st, ...hems[side > 0 ? 0 : 1]! };
     const half = N / 2;
     const rim: Vtx[] = side > 0
       ? [...rows[0]!.slice(half, N), rows[0]![0]!, ...[...crotch].reverse()]
@@ -168,23 +227,7 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     // Starting at -PI, not +PI: otherwise the whole leg falls off the atlas.
     const start = gamma[shift]! - TAU * Math.round((gamma[shift]! + PI) / TAU);
     const turns = order.map((_, k) => start + step * k);
-    // A long hem comes to rest on the shoe in front, with the break that makes, and falls over the heel behind.
-    const hem = (th: number) => {
-      const front = smoothstep(2.1, 1.3, Math.abs(angDiff(th, 0)));
-      // A long hem is worn a finger's width under its flat length, so that it settles on the shoe. The
-      // flat pattern keeps the full length: the atlas is laid by height, so the print does not move.
-      const long = st.hemFront < 0.2 && !st.jogger;
-      const nominal = hemY(st, th) - (long ? lerp(0.004, 0.009, front) : 0);
-      if (!stack.shoe || !long || !front) return nominal;
-      // Averaged with its neighbours, so that the edge runs in a soft curve over the instep and not along
-      // every line of the last; a little below the leather, so that no light shows between the two.
-      let shoe = 0;
-      for (const [k, weight] of [[-1, 0.25], [0, 0.5], [1, 0.25]] as const) {
-        const p = segPoint(seg, nominal, th + k * 0.16, grid.get(nominal, th + k * 0.16) - 0.004);
-        shoe += weight * stack.shoe(side, p[0], p[2]);
-      }
-      return lerp(nominal, Math.max(nominal - 0.022, shoe - 0.004), front);
-    };
+    const hem = (th: number) => hemY(cut, th);
     const legRows: Vtx[][] = [];
     const ring0 = order.map((j, k) => {
       const [u, v] = regionUV(region, segCoords(seg, b.at(rim[j]!.p)).m, turns[k]!);
@@ -215,11 +258,11 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     const stations: number[] = [];
     for (let m = LEG_TOP - 0.03; m > 0.62; m -= 0.036 / detail) stations.push(m);
     for (let m = 0.6; m > 0.4; m -= 0.018 / detail) stations.push(m);
-    for (let m = 0.375; m > st.hemFront + 0.14; m -= 0.036 / detail) stations.push(m);
-    const low = Math.max(st.hemFront, st.hemBack);
+    for (let m = 0.375; m > cut.hemFront + 0.14; m -= 0.036 / detail) stations.push(m);
+    const low = Math.max(cut.hemFront, cut.hemBack);
     while (stations.length && stations[stations.length - 1]! < low + 0.02) stations.pop();
     const last = stations.length ? stations[stations.length - 1]! : LEG_TOP;
-    const tail = st.hemFront > 0.4 ? 3 : Math.max(6, Math.ceil((last - low) / (0.014 / detail)));
+    const tail = cut.hemFront > 0.4 ? 3 : Math.max(6, Math.ceil((last - low) / (0.014 / detail)));
     const point = (m: number, th: number, lift = 0): V3 => {
       const p = segPoint(seg, m, th, grid.get(m, th) + lift);
       // The two legs may meet and overlap a little: a gap of a few millimetres reads as a slit of light.
@@ -227,9 +270,9 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
       return p;
     };
     /** A pressed crease catches the light on its edge. */
-    const pressed = (th: number) => (st.crease ? 1 + 0.14 * bump(angDiff(th, 0), 0.12) - 0.08 * bump(Math.abs(angDiff(th, 0)) - 0.3, 0.13) : 1);
+    const pressed = (th: number) => (st.crease ? 1 + 0.1 * bump(angDiff(th, 0), 0.12) - 0.06 * bump(Math.abs(angDiff(th, 0)) - 0.3, 0.13) : 1);
     /** The shade in the folds of the leg (linear light, so it is gentler to the eye than it reads). */
-    const shade = (m: number, th: number) => clamp(-legFold(st, m, th, side) * 38, -0.06, 0.24);
+    const shade = (m: number, th: number) => clamp(-legFold(cut, m, th, side) * 38, -0.06, 0.24);
     for (const m of stations) {
       const row = turns.map((th) => vertex(point(m, th), m, th, pressed(th) - shade(m, th) - 0.2 * bump(angDiff(th, -side * PI / 2), 0.8) * smoothstep(0.6, 0.8, m)));
       row[M] = { ...row[M]!, p: row[0]!.p };
@@ -246,7 +289,18 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
       legRows.push(row);
     }
     const out = (p: V3) => sub(p, legAxis(side, p[1]));
-    b.surface(legRows, out);
+    if (st.crease) {
+      // A pressed line is an edge: its two sides are lit apart, so each half has its own corners along it.
+      const c = turns.findIndex((th) => Math.abs(angDiff(th, 0)) < 1e-3);
+      const lower = legRows.slice(KT);
+      const edge = lower.map((row) => {
+        const v = row[c]!, tag = b.tag(v.p);
+        return b.vtx(b.at(v.p), v.u, v.v, v.s, v.t, tag.seg, tag.m, tag.th, b.ao[v.p]!);
+      });
+      b.surface(legRows.slice(0, KT + 1), out);
+      b.surface(lower.map((row) => row.slice(0, c + 1)), out);
+      b.surface(lower.map((row, i) => [edge[i]!, ...row.slice(c + 1)]), out);
+    } else b.surface(legRows, out);
     const end = legRows[legRows.length - 1]!;
     const ring = (dm: number, dr: number, ao: number) => {
       const row = turns.map((th) => vertex(point(hem(th) + dm, th, -dr), hem(th) + dm, th, ao));
@@ -271,9 +325,9 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     if (st.jeans) {
       // Outseam and hem stitching.
       for (const th of [side * PI / 2, -side * PI / 2]) {
-        b.tube(Array.from({ length: 20 }, (_, i) => point(lerp(st.hemBack + 0.05, 0.78, i / 19), th, 0.0014)), 0.0012, 4, Group.Detail, colours.stitch);
+        b.tube(Array.from({ length: 24 }, (_, i) => point(lerp(hem(th) + 0.016, 0.78, i / 23), th, 0.0014)), 0.0012, 4, Group.Detail, colours.stitch);
       }
-      b.tube(Array.from({ length: 33 }, (_, i) => point(hem((TAU * i) / 32) + 0.018, (TAU * i) / 32, 0.0006)), 0.0011, 4, Group.Detail, colours.stitch);
+      b.tube([...turns, turns[0]!].map((th) => point(hem(th) + 0.016, th, 0.0014)), 0.0011, 4, Group.Detail, colours.stitch);
     }
   }
 
@@ -350,9 +404,9 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     }
   }
   stack.commit(relief, (m, th) => m >= 0.84 && m <= waistY(th) + 0.012);
-  legs.forEach((grid) => stack.commit(grid, (m, th) => m >= hemY(st, th) - 0.012 && m <= 0.9));
+  legs.forEach((grid, i) => stack.commit(grid, (m, th) => m >= hemY({ ...st, ...hems[i]! }, th) - 0.012 && m <= 0.9));
   // Long jackets and coats fall over both thighs: the torso grid below the hips must clear the trousers.
-  const low = Math.max(0.46, Math.max(st.hemFront, st.hemBack));
+  const low = Math.max(0.46, ...hems.flatMap((h) => [h.hemFront, h.hemBack]));
   const around = gridOf("torso", (m) => (m >= low && m < 0.9 ? 1 : 0));
   for (let i = 0; i < around.rows; i++) {
     const m = around.m(i);
@@ -380,7 +434,7 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
 
   const covers: Hidden = (seg, m, th) => {
     if (seg === 0) return m < waistY(th) - 0.035 && m > 0.5;
-    if (seg === 3 || seg === 4) return m > hemY(st, th) + 0.04 && m < 1;
+    if (seg === 3 || seg === 4) return m > hemY({ ...st, ...hems[seg === 3 ? 0 : 1]! }, th) + 0.04 && m < 1;
     return false;
   };
   return { builder: b, covers };

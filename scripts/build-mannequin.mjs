@@ -7,8 +7,10 @@
 // basemesh hm08, (C) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier. The raw file stays outside
 // the repository. It has no genital or helper geometry, no hair and no eyeballs.
 //
-// Steps: close the eyes and the mouth, pose the limbs on the joints of web/src/scene/body.ts with smooth
-// skinning, fit everything clothes cover inside the body grid, reduce the triangles and pack the result.
+// Steps: close the eyes and the mouth, lay the brow, lids and lips of the face flat, pose the limbs on the
+// joints of web/src/scene/body.ts with smooth skinning, fit everything clothes cover inside the body grid,
+// subdivide and smooth the head, draw a shop mannequin's closed eyes and lips on even patches, reduce the
+// triangles and pack the result.
 // The same input gives the same bytes. Run again whenever the body grid changes.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -158,20 +160,9 @@ for (const side of [1, -1]) {
   for (const loop of eyes) {
     const cx = loop.reduce((s, i) => s + V[i][0], 0) / loop.length;
     const front = loop.reduce((s, i) => s + V[i][2], 0) / loop.length;
-    /** The line where the closed lids meet, dipping a little towards its middle. */
-    const seamAt = (x) => EYE.y - 0.022 - 0.028 * Math.max(0, 1 - ((x - cx) / 0.17) ** 2);
-    const made = fill(loop, 5, (p) => {
-      const x = cx + (p[0] - cx) * 0.8;
-      return [x, seamAt(x) + (p[1] - seamAt(x)) * 0.14, front];
-    });
+    const made = fill(loop, 5, (p) => [cx + (p[0] - cx) * 0.2, EYE.y + (p[1] - EYE.y) * 0.2, front]);
     // The depth runs smoothly from rim to rim, as a soap film would.
     relax(made, 500, [2], 1);
-    for (const i of made) {
-      const [x, y, z] = V[i];
-      const ball = Math.max(0, 1 - ((x - cx) / 0.18) ** 2 - ((y - EYE.y) / 0.13) ** 2);
-      const seam = Math.exp(-(((y - seamAt(x)) / 0.02) ** 2)) * Math.max(0, 1 - ((x - cx) / 0.15) ** 4);
-      V[i] = [x, y, z + 0.05 * ball - 0.024 * seam];
-    }
   }
 }
 
@@ -227,10 +218,61 @@ for (const side of [1, -1]) {
   for (const i of loop) V[i] = [V[i][0], lerp(V[i][1], SEAM, 0.85), V[i][2]];
   const depth = loop.reduce((s, i) => s + V[i][2], 0) / loop.length;
   fill(loop, 2, (p) => [p[0] * 0.9, SEAM, Math.min(p[2], depth)]);
-  // The lips come together: a calm, closed line.
-  const lips = [...new Set(F.flat())].filter((i) => Math.abs(V[i][0]) < 0.36 && Math.abs(V[i][1] - SEAM) < 0.09 && V[i][2] > 1.22);
-  for (const i of lips) V[i] = [V[i][0], lerp(SEAM, V[i][1], 0.55), V[i][2]];
-  relax(lips, 2, [1, 2], 0.35);
+}
+
+// A shop mannequin's face: nose, cheek, jaw and profile stay as they are; the scowling brow, the puffy
+// lids and the hard mouth are first laid down flat, and drawn again further on. The front of the face is
+// read as a map of depths, blurred, and laid back where those features were.
+{
+  const CELL = 0.01, LEFT = -0.8, BOTTOM = 6.8, W = 161, H = 221;
+  const map = new Float64Array(W * H).fill(NaN);
+  for (const f of F) {
+    const [a, b, c] = f.map((i) => V[i]);
+    if (Math.max(a[2], b[2], c[2]) < 0.6) continue;
+    const det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(det) < 1e-12) continue;
+    const span = (k, from, n) => [Math.max(0, Math.ceil((Math.min(a[k], b[k], c[k]) - from) / CELL)), Math.min(n - 1, Math.floor((Math.max(a[k], b[k], c[k]) - from) / CELL))];
+    const [x0, x1] = span(0, LEFT, W), [y0, y1] = span(1, BOTTOM, H);
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      const x = LEFT + i * CELL, y = BOTTOM + j * CELL;
+      const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / det;
+      const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / det;
+      if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+      const z = u * a[2] + v * b[2] + (1 - u - v) * c[2];
+      if (!(map[j * W + i] >= z)) map[j * W + i] = z;
+    }
+  }
+  /** 1 inside the ellipse round a feature (and its mirror image), fading to 0 past its edge. */
+  const over = (x, y, cx, cy, rx, ry) => 1 - smooth(0.7, 1.25, Math.hypot((Math.abs(x) - cx) / rx, (y - cy) / ry));
+  const eyes = (x, y) => over(x, y, 0.36, 8.19, 0.25, 0.19);
+  // Right across, so that no frown is left between the eyes.
+  const brow = (x, y) => over(x, y, 0, 8.43, 0.76, 0.17);
+  const mouth = (x, y) => over(x, y, 0, 7.5, 0.44, 0.18);
+  const spread = (x, y) => Math.max(0.03, 0.12 * eyes(x, y), 0.085 * mouth(x, y), 0.08 * brow(x, y));
+  const depth = (x, y) => {
+    const sigma = spread(x, y), r = Math.ceil((2.5 * sigma) / CELL);
+    const ci = Math.round((x - LEFT) / CELL), cj = Math.round((y - BOTTOM) / CELL);
+    let sum = 0, total = 0;
+    for (let j = Math.max(0, cj - r); j <= Math.min(H - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(W - 1, ci + r); i++) {
+      const z = map[j * W + i];
+      if (!(z > 0.5)) continue;
+      const w = Math.exp(-(((LEFT + i * CELL - x) ** 2 + (BOTTOM + j * CELL - y) ** 2) / (2 * sigma * sigma)));
+      sum += w * z;
+      total += w;
+    }
+    return sum / total;
+  };
+  const used = [...new Set(F.flat())];
+  const face = used.filter((i) => Math.abs(V[i][0]) < 0.72 && V[i][1] > 7.05 && V[i][1] < 8.75 && V[i][2] > 0.85);
+  const redrawn = (i) => Math.max(eyes(V[i][0], V[i][1]), brow(V[i][0], V[i][1]), mouth(V[i][0], V[i][1]));
+  // Spread the points of eyes and lips evenly first: the lids and lips are folded over one another.
+  relax(face.filter((i) => Math.max(eyes(V[i][0], V[i][1]), mouth(V[i][0], V[i][1])) > 0.3), 600, [0, 1], 0.9);
+  for (const i of face) {
+    const [x, y, z] = V[i];
+    const keep = redrawn(i);
+    if (keep > 0) V[i] = [x, y, lerp(z, depth(x, y), keep)];
+  }
+  relax(face.filter((i) => redrawn(i) > 0), 4, [0, 1, 2], 0.5);
 }
 
 // Drop the vertices nothing uses any more.
@@ -342,7 +384,10 @@ function trunk(p) {
   const y = p[1];
   const width = 1 - 0.06 * smooth(1.55, 1.44, y);
   const headBack = -0.012 * smooth(1.57, 1.66, y);
-  return [p[0] * width, atHeight(y), p[2] + headBack];
+  // The neck reads long on a display figure: the face comes down a little, the crown stays put.
+  const up = atHeight(y);
+  const drop = 0.011 * smooth(1.545, 1.625, up) * clamp((1.85 - up) / 0.2, 0, 1);
+  return [p[0] * width, up - drop, p[2] + headBack];
 }
 
 /** The hand's own frame: down the fingers, towards the thumb, and out of the palm. */
@@ -379,6 +424,60 @@ function handFrames(side) {
   return { from: { f, w, n }, to: { f: F_, w: W_, n: N_ } };
 }
 
+/**
+ * The four fingers, each found as the piece that hangs apart beyond the knuckles: for every one of its
+ * points, where its knuckle is, how far it strays sideways for each metre of length, and how much it should.
+ */
+function fingers(side, W, from) {
+  const KNUCKLE = 0.095;
+  const local = (i) => {
+    const q = sub(V[i], W);
+    return [dot(q, from.f), dot(q, from.w), dot(q, from.n)];
+  };
+  const ids = V.map((_, i) => i).filter((i) => sides[i] === side && armRaw[i] === 1);
+  let found = [];
+  for (let knuckle = 0.07; knuckle < 0.175; knuckle += 0.002) {
+    const left = new Set(ids.filter((i) => local(i)[0] > knuckle)), pieces = [];
+    while (left.size) {
+      const piece = [left.values().next().value];
+      left.delete(piece[0]);
+      for (let k = 0; k < piece.length; k++) for (const j of near[piece[k]]) if (left.delete(j)) piece.push(j);
+      if (piece.length > 15) pieces.push(piece);
+    }
+    // The thumb reaches far to its side.
+    const straight = pieces.filter((piece) => Math.max(...piece.map((i) => local(i)[0])) > 0.135);
+    if (straight.length === 4) {
+      found = straight;
+      break;
+    }
+  }
+  if (found.length !== 4) throw new Error("the four fingers were not found");
+  const mean = (list) => list.reduce((s, p) => add(s, p), [0, 0, 0]).map((x) => x / list.length);
+  const shapes = found.map((piece) => {
+    const points = piece.map(local), least = Math.min(...points.map((p) => p[0])), most = Math.max(...points.map((p) => p[0]));
+    return { piece, base: mean(points.filter((p) => p[0] < least + 0.012)), tip: mean(points.filter((p) => p[0] > most - 0.01)) };
+  });
+  const middle = shapes.reduce((s, f) => s + f.base[1], 0) / 4;
+  // Fingers hang together well below the knuckles: each takes what is nearest to it up to there.
+  const owner = new Map(), queue = [];
+  shapes.forEach((shape, k) => shape.piece.forEach((i) => (owner.set(i, k), queue.push(i))));
+  for (let k = 0; k < queue.length; k++) for (const j of near[queue[k]]) if (!owner.has(j) && armRaw[j] === 1 && local(j)[0] > KNUCKLE) {
+    owner.set(j, owner.get(queue[k]));
+    queue.push(j);
+  }
+  /** How far sideways each point moves to bring its finger in beside the others. */
+  let shift = new Map();
+  for (const [i, k] of owner) {
+    const { base, tip } = shapes[k], length = tip[0] - base[0];
+    const stray = (tip[1] - base[1]) / length, want = (0.3 * (middle - base[1])) / (tip[0] - KNUCKLE);
+    shift.set(i, (stray - want) * Math.max(0, local(i)[0] - KNUCKLE));
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    shift = new Map([...shift].map(([i, x]) => [i, (x + near[i].reduce((s, j) => s + (shift.get(j) ?? 0), 0) / near[i].length) / 2]));
+  }
+  return new Map([...owner].map(([i, k]) => [i, { ...shapes[k], shift: shift.get(i) }]));
+}
+
 const arm = {};
 for (const side of [1, -1]) {
   const S = mirror(joint.shoulder, side), E = mirror(joint.elbow, side), W = mirror(joint.wrist, side);
@@ -395,15 +494,25 @@ for (const side of [1, -1]) {
     const q = fore(p), rel = sub(q, E_), t = dot(rel, axis);
     return add(E_, add(rotate(sub(rel, mul(axis, t)), axis, twist * smooth(0.02, len(sub(W_, E_)), t)), mul(axis, t)));
   };
-  const hand = (p) => {
+  const digits = fingers(side, W, from);
+  const hand = (p, i) => {
     const q = sub(p, W);
     let d = dot(q, from.f), a = dot(q, from.w), b = dot(q, from.n);
     // A resting hand: the fingers close up a little and curl towards the palm.
-    const thumb = smooth(0.022, 0.05, a) * smooth(0.15, 0.1, d);
+    const digit = digits.get(i);
+    const thumb = digit ? 0 : smooth(0.022, 0.05, a) * smooth(0.18, 0.15, d);
     const beyond = Math.max(0, d - 0.075) * (1 - thumb);
-    a *= 1 - 0.3 * smooth(0.07, 0.14, d) * (1 - thumb);
-    a -= 0.012 * thumb;
-    const bend = 4.6 * beyond;
+    if (digit) {
+      const { base, tip, shift } = digit;
+      const t = clamp((d - base[0]) / (tip[0] - base[0]), 0, 1);
+      // A display finger is rounder than a living one: no knuckles that pinch, no sharp tip.
+      const full = 1 + 0.12 * smooth(0, 0.4, t);
+      a = lerp(base[1], tip[1], t) + (a - lerp(base[1], tip[1], t)) * full;
+      b = lerp(base[2], tip[2], t) + (b - lerp(base[2], tip[2], t)) * full;
+      a -= shift;
+    }
+    a -= thumb * (0.012 + 0.45 * Math.max(0, a - 0.035));
+    const bend = 3.4 * beyond;
     if (bend > 1e-6) {
       const radius = beyond / bend;
       d = d - beyond + Math.sin(bend) * (radius - b);
@@ -412,14 +521,14 @@ for (const side of [1, -1]) {
     // A display hand is a touch slighter than a living one.
     return add(W_, mul(add(add(mul(to.f, d), mul(to.w, a)), mul(to.n, b)), 1 - 0.07 * smooth(0, 0.07, d)));
   };
-  arm[side] = (p) => {
+  arm[side] = (p, i) => {
     const u = dot(sub(p, E), norm(sub(E, S))) / 2 + dot(sub(p, E), norm(sub(W, E))) / 2;
     const h = smooth(-0.028, 0.022, dot(sub(p, W), norm(sub(W, E))));
     const elbow = smooth(-0.055, 0.055, u);
     let q = elbow < 1 ? upper(p) : null;
     if (elbow > 0) {
       let r = h < 1 ? forearm(p) : null;
-      if (h > 0) r = r ? mix(r, hand(p), h) : hand(p);
+      if (h > 0) r = r ? mix(r, hand(p, i), h) : hand(p, i);
       q = q ? mix(q, r, elbow) : r;
     }
     return q;
@@ -448,7 +557,7 @@ for (const side of [1, -1]) {
 V = V.map((p, i) => {
   let q = trunk(p);
   const a = armW[i], l = legW[i];
-  if (a > 0) q = mix(q, arm[sides[i]](p), a);
+  if (a > 0) q = mix(q, arm[sides[i]](p, i), a);
   if (l > 0) {
     const L = leftness[i];
     const moved = L >= 1 ? leg[1](p) : L <= 0 ? leg[-1](p) : mix(leg[-1](p), leg[1](p), L);
@@ -466,6 +575,9 @@ relax(torsoIds, 30);
 // The skin's small folds and knuckles become a satin moulding; the face keeps its planes.
 relax(all.filter((i) => !(V[i][1] > 1.6 && V[i][2] > 0.02)), 2, [0, 1, 2], 0.45);
 relax(all.filter((i) => V[i][1] > 1.6 && V[i][2] > 0.02), 1, [0, 1, 2], 0.3);
+
+// Nor any sharp finger or thumb tip.
+relax(all.filter((i) => isHandRegion(i) && V[i][1] < 0.82), 3, [0, 1, 2], 0.35);
 
 // A display foot: the toes and the ankle's sinews are barely drawn.
 relax(all.filter((i) => !isHandRegion(i) && V[i][1] < 0.16), 3);
@@ -577,6 +689,208 @@ V = V.map((p) => {
   V = V.map((p) => [p[0], p[1] < 0.03 ? p[1] - low * (1 - p[1] / 0.03) : p[1] > 1.8 ? p[1] + (1.85 - high) * smooth(1.8, high, p[1]) : p[1], p[2]]);
 }
 
+// ------------------------------------------------------------------------------------- a smooth head
+
+/** Splits each edge of the triangles that lie wholly in the region; their neighbours are split to match. */
+function subdivide(inside) {
+  const middle = new Map();
+  const key = (a, b) => (a < b ? `${a},${b}` : `${b},${a}`);
+  for (const f of F) if (f.every(inside)) for (let k = 0; k < 3; k++) {
+    const a = f[k], b = f[(k + 1) % 3];
+    if (!middle.has(key(a, b))) {
+      middle.set(key(a, b), V.length);
+      V.push(mix(V[a], V[b], 0.5));
+    }
+  }
+  const out = [];
+  for (const f of F) {
+    const m = [0, 1, 2].map((k) => middle.get(key(f[k], f[(k + 1) % 3])));
+    const split = m.filter((x) => x !== undefined).length;
+    if (!split) {
+      out.push(f);
+      continue;
+    }
+    // Turned so that a split edge comes first, and with two the unsplit one comes last.
+    const turnBy = split === 2 ? (m.findIndex((x) => x === undefined) + 1) % 3 : m.findIndex((x) => x !== undefined);
+    const [a, b, c] = [0, 1, 2].map((k) => f[(k + turnBy) % 3]);
+    const [ab, bc, ca] = [0, 1, 2].map((k) => m[(k + turnBy) % 3]);
+    if (split === 1) out.push([a, ab, c], [ab, b, c]);
+    else if (split === 2) out.push([a, ab, c], [ab, bc, c], [ab, b, bc]);
+    else out.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
+  }
+  F = out;
+}
+
+/** Taubin smoothing: out with the facets, without the shrinking. */
+function taubin(ids, passes) {
+  const beside = neighbours();
+  for (let p = 0; p < passes * 2; p++) {
+    const k = p % 2 ? -0.53 : 0.5;
+    const next = ids.map((i) => {
+      const mean = mul(beside[i].reduce((s, j) => add(s, V[j]), [0, 0, 0]), 1 / beside[i].length);
+      return add(V[i], mul(sub(mean, V[i]), k));
+    });
+    ids.forEach((i, n) => (V[i] = next[n]));
+  }
+}
+
+{
+  const before = V.length;
+  subdivide((i) => !isArm[i] && V[i][1] > 1.585);
+  for (let i = before; i < V.length; i++) {
+    sides[i] = V[i][0] >= 0 ? 1 : -1;
+    isArm[i] = isHand[i] = false;
+    armS[i] = armW[i] = 0;
+  }
+  const head = V.map((_, i) => i).filter((i) => !isArm[i] && V[i][1] > 1.6);
+  taubin(head, 12);
+  // The ears keep their shape and lose their folds.
+  relax(head.filter((i) => Math.abs(V[i][0]) > 0.072 && V[i][1] > 1.66 && V[i][1] < 1.76 && V[i][2] < 0.03), 14, [0, 1, 2], 0.45);
+}
+
+// ---------------------------------------------------------------------------------- the drawn face
+
+/** Where a point of the source's face has come to, in metres. */
+const placed = (x, y) => trunk(src(x, y, 1.4));
+const EYE_AT = placed(EYE.x, EYE.y), BROW_AT = placed(0.37, 8.42)[1], MOUTH_AT = placed(0, 7.505)[1];
+/** The front of the face, where features are drawn. */
+const onFace = (i) => !isArm[i] && V[i][1] > 1.64 && V[i][1] < 1.79 && V[i][2] > 0.06 && Math.abs(V[i][0]) < 0.068;
+/** The points of the eye and lip patches: they are placed for the lines drawn on them, and stay. */
+const patched = new Set();
+/** Those inside a patch, off its seam. */
+const within = new Set();
+
+/** How far the front of the surface is at x, y. */
+function frontAt(x, y) {
+  let best = -Infinity;
+  for (const f of F) {
+    const a = V[f[0]], b = V[f[1]], c = V[f[2]];
+    const det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(det) < 1e-14) continue;
+    const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / det;
+    const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / det;
+    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) best = Math.max(best, u * a[2] + v * b[2] + (1 - u - v) * c[2]);
+  }
+  if (!Number.isFinite(best)) throw new Error("no surface under a patch");
+  return best;
+}
+
+/**
+ * Puts an even grid where the figure's own points are a tangle: rows that follow the lines to be drawn
+ * (`bend` lifts a row as it goes out), stretched like a skin between the surface round it.
+ */
+function patch(cx, cy, columns, rows, bend) {
+  const at = (c, r) => [cx + columns[c], cy + rows[r] + bend(columns[c], rows[r])];
+  const W = columns.length, H = rows.length;
+  const z = rows.map((_, r) => columns.map((_, c) => (r && c && r < H - 1 && c < W - 1 ? 0 : frontAt(...at(c, r)))));
+  for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) z[r][c] = lerp(z[r][0], z[r][W - 1], c / (W - 1));
+  for (let pass = 0; pass < 600; pass++) {
+    for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) z[r][c] = (z[r][c - 1] + z[r][c + 1] + z[r - 1][c] + z[r + 1][c]) / 4;
+  }
+  // The figure's own triangles make way, a little further out than the grid reaches.
+  const halfX = Math.max(...columns) + 0.0015, low = cy + Math.min(...rows) - 0.0015, high = cy + Math.max(...rows) + 0.0015;
+  const inside = (i) => V[i][2] > 0.06 && Math.abs(V[i][0] - cx) < halfX && V[i][1] + 0 > low && V[i][1] < high;
+  F = F.filter((f) => !f.some(inside));
+  const loops = holes(F);
+  if (loops.length !== 1) throw new Error(`a patch left ${loops.length} openings`);
+  const grid = rows.map((_, r) => columns.map((_, c) => {
+    const i = V.push([...at(c, r), z[r][c]]) - 1;
+    sides[i] = V[i][0] >= 0 ? 1 : -1;
+    isArm[i] = isHand[i] = false;
+    armS[i] = armW[i] = 0;
+    patched.add(i);
+    if (r && c && r < H - 1 && c < W - 1) within.add(i);
+    return i;
+  }));
+  for (let r = 0; r + 1 < H; r++) for (let c = 0; c + 1 < W; c++) {
+    const a = grid[r][c], b = grid[r][c + 1], d = grid[r + 1][c + 1], e = grid[r + 1][c];
+    // The diagonals mirror one another left and right.
+    if ((columns[c] + columns[c + 1]) / 2 + cx >= 0) F.push([a, b, d], [a, d, e]);
+    else F.push([a, b, e], [b, d, e]);
+  }
+  // Join the grid's edge to the opening, going round both together.
+  const edge = [...grid[0].slice(0, -1), ...grid.slice(0, -1).map((row) => row[W - 1]), ...grid[H - 1].slice(1).reverse(), ...grid.slice(1).reverse().map((row) => row[0])];
+  const angle = (i) => Math.atan2((V[i][1] - cy) / (high - low), (V[i][0] - cx) / (2 * halfX));
+  /** A loop from its first point past -180 degrees, with the angles running on upwards. */
+  const round = (loop) => {
+    const start = loop.reduce((best, i, k) => (angle(i) < angle(loop[best]) ? k : best), 0);
+    const ids = [...loop.slice(start), ...loop.slice(0, start)];
+    let last = -Math.PI;
+    const turns = ids.map((i) => {
+      let t = angle(i);
+      while (t < last - Math.PI) t += 2 * Math.PI;
+      return (last = t);
+    });
+    return { ids: [...ids, ids[0]], turns: [...turns, turns[0] + 2 * Math.PI] };
+  };
+  const out = round(loops[0]), inn = round(edge);
+  let i = 0, j = 0;
+  while (i < loops[0].length || j < edge.length) {
+    if (j === edge.length || (i < loops[0].length && out.turns[i + 1] <= inn.turns[j + 1])) F.push([out.ids[i], out.ids[i + 1], inn.ids[j]]), i++;
+    else F.push([out.ids[i], inn.ids[j + 1], inn.ids[j]]), j++;
+  }
+}
+
+// The inner corners of the eyes are a tight knot in the source: eased before the grid is laid against it.
+relax(V.map((_, i) => i).filter((i) => onFace(i) && Math.hypot((Math.abs(V[i][0]) - 0.012) / 0.011, (V[i][1] - EYE_AT[1] - 0.003) / 0.019) < 1), 60, [0, 1, 2], 0.6);
+// Cheeks, the sides of the nose and the chin keep their planes and lose their dents.
+taubin(V.map((_, i) => i).filter((i) => onFace(i) && !(Math.abs(V[i][0]) < 0.011 && V[i][1] > 1.69 && V[i][1] < 1.712)), 10);
+// Under the nose the nostrils are only a soft hollow.
+relax(V.map((_, i) => i).filter((i) => !isArm[i] && V[i][2] > 0.075 && Math.abs(V[i][0]) < 0.018 && V[i][1] > MOUTH_AT + 0.017 && V[i][1] < MOUTH_AT + 0.031), 8, [0, 1, 2], 0.5);
+const steps = (half, n) => Array.from({ length: n }, (_, i) => (half * (2 * i - n + 1)) / (n - 1));
+const HALF = 0.026;
+/** How much of each row's bend a height takes: all of it on a line, none at the patch's edge. */
+const between = (v, stops) => {
+  let i = 0;
+  while (i < stops.length - 2 && v > stops[i + 1][0]) i++;
+  const [a, A] = stops[i], [b, B] = stops[i + 1];
+  return lerp(A, B, clamp((v - a) / (b - a), 0, 1));
+};
+for (const side of [1, -1]) {
+  const eyeRows = [-0.0145, -0.011, -0.008, -0.0062, -0.0048, -0.0036, -0.0022, -0.0004, 0.0018, 0.0038, 0.0052, 0.0064, 0.0078, 0.0096, 0.012, 0.0145];
+  patch(side * EYE_AT[0], EYE_AT[1], steps(0.0215, 19), eyeRows, (dx, v) => {
+    const shut = 0.002 * (dx / 0.016) ** 2, crease = -0.0032 * (dx / 0.018) ** 2;
+    return between(v, [[-0.0145, 0], [-0.0048, shut], [-0.0022, shut], [0.0064, crease], [0.0145, 0]]);
+  });
+}
+const lipRows = [-0.0175, -0.014, -0.011, -0.0085, -0.0062, -0.0042, -0.0024, -0.0011, 0, 0.0011, 0.0024, 0.0042, 0.0062, 0.0085, 0.0112];
+patch(0, MOUTH_AT, steps(0.033, 25), lipRows, (x, v) => between(v, [[-0.0175, 0], [0, 0.001 * (x / HALF) ** 2], [0.0112, 0]]));
+{
+  // The ground round eyes and brow is made even before anything is drawn on it.
+  const all3 = V.map((_, i) => i);
+  relax(all3.filter((i) => !patched.has(i) && onFace(i) && Math.hypot((Math.abs(V[i][0]) - EYE_AT[0]) / 0.031, (V[i][1] - EYE_AT[1] - 0.006) / 0.028) < 1), 40, [2], 1);
+  relax(all3.filter((i) => !patched.has(i) && onFace(i) && Math.abs(V[i][0]) < 0.012 && V[i][1] > EYE_AT[1] - 0.004 && V[i][1] < BROW_AT + 0.016), 30, [0, 1, 2], 0.6);
+  /** A soft ridge or furrow across: 1 on the line, with the half-width `w`. */
+  const line = (d, w) => Math.exp(-((d / w) ** 2));
+  /** 1 in the middle of a span of half-length `w`, easing to 0 at both ends. */
+  const span = (d, w) => Math.max(0, 1 - (d / w) ** 2);
+  for (let i = 0; i < V.length; i++) {
+    if (!onFace(i)) continue;
+    const [x, y, z] = V[i];
+    // Brow: one level ridge, the same height from the nose to the temple.
+    let out = 0.0017 * line(y - BROW_AT, 0.0065) * smooth(0.004, 0.02, Math.abs(x)) * (1 - smooth(0.042, 0.062, Math.abs(x)));
+    // Eyes: a shallow socket, in it one closed lid as a gentle dome, one soft crease over the lid and a
+    // quiet fold where the lids meet, lowest in the middle.
+    const dx = Math.abs(x) - EYE_AT[0], dy = y - EYE_AT[1];
+    out -= 0.0026 * span(Math.hypot(dx / 0.022, (dy - 0.001) / 0.016), 1) ** 1.5;
+    out += 0.0052 * span(Math.hypot(dx / 0.0175, dy / 0.0115), 1);
+    out -= 0.0016 * line(dy - (0.0064 - 0.0032 * (dx / 0.018) ** 2), 0.0018) * span(dx, 0.0185);
+    const shut = dy - (-0.0042 + 0.002 * (dx / 0.016) ** 2);
+    out += (0.0011 * line(shut - 0.0018, 0.0018) - 0.0008 * line(shut + 0.0006, 0.0015)) * span(dx, 0.0165);
+    // Lips: two soft forms and a shallow parting between them, its corners a touch up.
+    const my = y - (MOUTH_AT + 0.001 * (x / HALF) ** 2);
+    const wide = span(x, HALF * 1.1);
+    const bow = 0.0006 * line(Math.abs(x) - 0.006, 0.005);
+    out += 0.0022 * line(my - 0.0046 - bow, 0.0033) * wide;
+    out += 0.0024 * line(my + 0.0055, 0.0041) * span(x, HALF * 0.95);
+    out -= 0.0015 * line(my, 0.0016) * span(x, HALF * 1.12);
+    out -= 0.0008 * line(Math.hypot(Math.abs(x) - HALF, my), 0.0032);
+    out -= 0.0005 * line(my + 0.0125, 0.0045) * span(x, 0.022);
+    V[i] = [x, y, z + out];
+  }
+}
+if (process.env.MANNEQUIN_DEBUG) console.log("face at", EYE_AT, BROW_AT, MOUTH_AT);
+
 // ------------------------------------------------------------------------------- segments and normals
 
 const SEG = { torso: 0, armL: 1, armR: 2, legL: 3, legR: 4, foot: 5, none: -1 };
@@ -588,23 +902,6 @@ const seg = V.map((p, i) => {
   if (p[1] < 0.9 && !isArm[i]) return sides[i] > 0 ? SEG.legL : SEG.legR;
   return SEG.torso;
 });
-
-const normal = V.map(() => [0, 0, 0]);
-for (const [a, b, c] of F) {
-  const n = cross(sub(V[b], V[a]), sub(V[c], V[a]));
-  for (const i of [a, b, c]) normal[i] = add(normal[i], n);
-}
-let normals = normal.map(norm);
-// The closed lids shade as one soft form, whatever the facets under them.
-{
-  const beside = neighbours();
-  const lids = all.filter((i) => Math.abs(Math.abs(V[i][0]) - 0.033) < 0.027 && Math.abs(V[i][1] - 1.737) < 0.017 && V[i][2] > 0.075);
-  for (let pass = 0; pass < 2; pass++) {
-    const next = normals.slice();
-    for (const i of lids) next[i] = norm(beside[i].reduce((s, j) => add(s, normals[j]), mul(normals[i], 2)));
-    normals = next;
-  }
-}
 
 // ----------------------------------------------------------------------------------------- reduction
 
@@ -618,13 +915,15 @@ function reduce(faces, budgets) {
   const around = V.map(() => new Set());
   tri.forEach((f, t) => f.forEach((i) => around[i].add(t)));
   const worth = V.map((p, i) => {
-    if (p[1] > 1.62 && p[2] > 0.03) return 9;
-    if (p[1] > 1.6) return 3.5;
+    // A drawn patch keeps every point.
+    if (patched.has(i)) return 1000;
+    if (p[1] > 1.6) return 8;
     if (isHand[i]) return 3;
     if (p[1] > 1.53) return 2;
     if (seg[i] === SEG.armL || seg[i] === SEG.armR) return armS[i] > ARM_UPPER - 0.05 ? 1.4 : 0.5;
     if (p[1] < 0.075) return p[2] > 0.07 ? 2.2 : 0.8;
-    if (p[1] < 0.45) return 0.8;
+    // Shorts leave knee and calf bare.
+    if (p[1] < 0.62) return 1.5;
     return 0.35;
   });
   const faceNormal = (f) => cross(sub(V[f[1]], V[f[0]]), sub(V[f[2]], V[f[0]]));
@@ -642,7 +941,9 @@ function reduce(faces, budgets) {
     const e = q(0) * x * x + 2 * q(1) * x * y + 2 * q(2) * x * z + 2 * q(3) * x + q(4) * y * y + 2 * q(5) * y * z + 2 * q(6) * y + q(7) * z * z + 2 * q(8) * z + q(9);
     const length = len(sub(V[from], V[to]));
     // A little length keeps flat areas from turning into long slivers.
-    return (Math.max(0, e) + 2e-8 * length * length) * Math.max(worth[from], worth[to]) ** 2;
+    // The head is seen against the sky and up close: there the triangles are kept even.
+    const even = V[from][1] > 1.6 && V[to][1] > 1.6 ? 4e-6 : 2e-8;
+    return (Math.max(0, e) + even * length * length) * Math.max(worth[from], worth[to]) ** 2;
   };
   const heap = [];
   const push = (item) => {
@@ -728,6 +1029,39 @@ function reduce(faces, budgets) {
 }
 
 const [{ faces: high }, { onto }] = reduce(F, [HIGH_TRIANGLES, LOW_TRIANGLES]);
+const normal = V.map(() => [0, 0, 0]);
+for (const [a, b, c] of F) {
+  const n = cross(sub(V[b], V[a]), sub(V[c], V[a]));
+  for (const i of [a, b, c]) normal[i] = add(normal[i], n);
+}
+let normals = normal.map(norm);
+/** Averages the named normals with their neighbours'. */
+function soften(faces, ids, passes) {
+  const every = F;
+  F = faces;
+  const beside = neighbours();
+  F = every;
+  for (let pass = 0; pass < passes; pass++) {
+    const next = normals.slice();
+    for (const i of ids) next[i] = norm(beside[i].reduce((s, j) => add(s, normals[j]), mul(normals[i], 2)));
+    normals = next;
+  }
+}
+// The head shades as calm planes, whatever the small facets under them.
+soften(F, V.map((_, i) => i).filter((i) => !isArm[i] && V[i][1] > 1.6), 3);
+// The drawn eyes and lips are the exception: its light is read off the triangles that are kept, so that a line
+// stays where it was drawn.
+{
+  const own = V.map(() => [0, 0, 0]);
+  for (const [a, b, c] of high) {
+    const n = cross(sub(V[b], V[a]), sub(V[c], V[a]));
+    for (const i of [a, b, c]) own[i] = add(own[i], n);
+  }
+  const drawn = V.map((_, i) => i).filter((i) => within.has(i) && len(own[i]) > 0);
+  for (const i of drawn) normals[i] = norm(own[i]);
+  soften(high, drawn, 1);
+}
+
 /** The coarser level is the finer one with each vertex moved onto the one it collapsed into. */
 const coarsen = (faces) => faces.map((f) => f.map((i) => onto[i])).filter(([a, b, c]) => a !== b && b !== c && c !== a);
 
@@ -809,5 +1143,5 @@ const packed = gzipSync(bytes, { level: 9 });
 // The operating system byte of the gzip header: the same file from any machine.
 packed[9] = 255;
 writeFileSync(output, packed);
-console.log(JSON.stringify({ vertices: n, high: high.length, low: low.length, raw: bytes.length, gzip: packed.length }));
+console.log(JSON.stringify({ head: high.filter((f) => f.every((i) => V[i][1] > 1.6)).length, vertices: n, high: high.length, low: low.length, raw: bytes.length, gzip: packed.length }));
 if (process.env.MANNEQUIN_DEBUG) writeFileSync(process.env.MANNEQUIN_DEBUG, JSON.stringify({ V, F, high, low: coarsen(high) }));

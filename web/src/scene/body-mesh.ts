@@ -2,8 +2,8 @@
 // body-mesh.bin by scripts/build-mannequin.mjs (which also defines the format).
 //
 // Source: "male_generic" proxy mesh of the MakeHuman system assets, makehumancommunity.org, CC0 1.0,
-// (C) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier. Changed: eyes and mouth closed, posed,
-// fitted and reduced.
+// (C) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier. Changed: brow, eyes and lips redrawn as a
+// shop mannequin's, posed, fitted, head subdivided, and reduced.
 //
 // It comes with the scene chunk. Without it, body.ts builds its own figure in code.
 import { BufferAttribute, BufferGeometry } from "three";
