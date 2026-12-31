@@ -51,7 +51,7 @@ export function Conditions() {
           </span>
         ) : <span className="visually-hidden">Set weather</span>}
         <span className="conditions__dot" aria-hidden="true">·</span>
-        <span>{OCCASIONS[occasion]}</span>
+        <span className="conditions__occasion">{OCCASIONS[occasion]}</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Weather and occasion">
         <div className="today-sheet">
