@@ -20,7 +20,8 @@ export interface DraftState {
   shots: Record<string, Shot>;
   items: Item[];
   single: boolean;
-  reading: { done: number; total: number } | null;
+  /** `ids` are the photos read so far. */
+  reading: { done: number; total: number; ids: string[] } | null;
   refused: Refused[];
   notice?: string;
   /** Items are moving to the upload queue. */
@@ -165,7 +166,7 @@ export function createDrafts(deps: DraftDeps) {
     let repeated = repeats;
     const refused: Refused[] = [];
     unread = fresh.length;
-    set({ reading: { done: 0, total: fresh.length }, refused: [], notice: undefined });
+    set({ reading: { done: 0, total: fresh.length, ids: [] }, refused: [], notice: undefined });
     void saveIndex();
     let next = 0;
     const worker = async () => {
@@ -183,7 +184,7 @@ export function createDrafts(deps: DraftDeps) {
           loose.push(shot.id);
           void saveIndex();
         }
-        set({ reading: { done: fresh.length - unread, total: fresh.length }, refused: [...refused] });
+        set({ reading: { done: fresh.length - unread, total: fresh.length, ids: [...loose] }, refused: [...refused] });
       }
     };
     await Promise.all([worker(), worker(), worker()]);

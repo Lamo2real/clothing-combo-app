@@ -6,6 +6,13 @@ test("adds clothes from the library", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Add clothes" })).toBeVisible();
   await accessible(page);
   await page.getByLabel("Photos from your library").setInputFiles(await photos(page));
+  // Front and back are one pair, fixed from its own sheet.
+  await page.getByRole("button", { name: "Item 1: front and back" }).click();
+  const pair = page.getByRole("dialog", { name: "Item 1" });
+  await expect(pair.getByRole("button", { name: "Swap front and back" })).toBeVisible();
+  await accessible(page);
+  await pair.getByRole("button", { name: "Close" }).click();
+  await expect(pair).toBeHidden();
   await page.getByRole("radio", { name: "One photo each" }).click();
   await accessible(page);
   await page.getByRole("button", { name: "Add 2 items" }).click();
@@ -17,16 +24,19 @@ test("adds clothes from the library", async ({ page }) => {
 test("checks an item that needs it", async ({ page }) => {
   await openToday(page);
   await goTo(page, "Add");
-  const waiting = page.getByRole("region", { name: "Check these" }).getByRole("listitem");
-  await expect(waiting).toHaveCount(2);
-  await waiting.filter({ hasNotText: "Did not work" }).getByRole("button").click();
+  // One row with the count: two wait, one of them did not work. It opens the first that can be confirmed.
+  const waiting = page.getByRole("button", { name: /^Needs a look/ });
+  await expect(waiting).toHaveAccessibleName(/1 did not work\s*2$/);
+  await waiting.click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Check the points on this one.")).toBeVisible();
+  // The title says what to do, with the place in the list; the generic problem sentence is not repeated under it.
+  await expect(sheet.getByRole("heading", { name: "Check this one · 1 of 2" })).toBeVisible();
+  await expect(sheet.getByText("Check the points on this one.")).toHaveCount(0);
   await expect(sheet.getByText("Drag each point onto its place.", { exact: false })).toBeVisible();
   await accessible(page);
   await sheet.getByRole("button", { name: "Looks right" }).click();
   // Baked from the confirmed points, it leaves the list.
-  await expect(waiting).toHaveCount(1, { timeout: 30_000 });
+  await expect(waiting).toHaveAccessibleName(/1 did not work\s*1$/, { timeout: 30_000 });
 });
 
 test("edits one item and several, and keeps both after a reload", async ({ page }) => {
@@ -53,7 +63,10 @@ test("edits one item and several, and keeps both after a reload", async ({ page 
   await page.waitForTimeout(1000);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Sunday polo/ })).toBeVisible();
-  await page.getByRole("button", { name: "In the wash", exact: true }).click();
+  await page.getByRole("button", { name: "Filter and sort" }).click();
+  await accessible(page);
+  await sheet.getByRole("switch", { name: "In the wash" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".wd-tile")).toHaveCount(2);
 });
 

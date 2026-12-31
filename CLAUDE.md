@@ -12,7 +12,9 @@ changes in the same commit as the code.
   shoes, accessories.
 - A realistic mannequin wears the clothes and can be turned all the way round.
 - The look: inspired by the light and mood of GTA VI, with a fashion house's restraint. Never copy either one's logos,
-  fonts, artwork or names. Pleasant animations on the main buttons.
+  fonts, artwork or names. Pleasant animations on the main buttons. Since 2026-12-31, for the interface: it looked "way
+  too AI"; it should feel like an app from a large social or music company, with Spotify and Instagram as references for
+  UI and UX ([docs/design.md](docs/design.md)).
 - **Speed matters most.** Serverless where possible. Same AWS account and same way of working as the owner's other apps.
 
 ## Rules

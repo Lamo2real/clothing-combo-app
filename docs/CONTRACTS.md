@@ -114,19 +114,26 @@ Repository secrets: `AWS_DEPLOY_ROLE_ARN`, `ROLE_BOUNDARY_ARN`, `ALARM_EMAIL` (o
 
 ## 6. Web app (`web/src`)
 
-React 19, no router or state library. Look and motion: `docs/research/visual-direction.md`. Text uses the device's
-own faces; nothing loads from another site.
+React 19, no router or state library. Look, words and motion: `docs/design.md`. Text uses the device's own faces;
+nothing loads from another site.
 
 | Folder | What |
 |---|---|
 | `app/` | shell, navigation, service worker registration |
-| `ui/` | tokens, buttons, sheet, chips, toast, icons, motion, sound, haptics |
+| `ui/` | tokens, buttons, rows, fields, tabs, sheet, chips, toast, icons, motion, sound, haptics |
 | `data/` | IndexedDB, sync, API client, auth, upload queue, mock mode |
 | `screens/today`, `screens/capture`, `screens/wardrobe`, `screens/account` | one folder per area |
 
 - `data/store.ts` is the only way screens read or change data. It answers from memory, saves to IndexedDB and syncs in the
   background; changes made offline are queued and replayed.
 - Today paints from IndexedDB before auth or network. three.js, the baker and Amplify load only when needed.
+- Screens are loaded by `app/screens.ts`, not `React.lazy`: React holds back what replaces a Suspense fallback for
+  300 ms. The first screen's code is asked for while the local copy is read, one that has arrived is drawn at once, the
+  old screen stays while the next is on its way, and placeholders appear only after 1 s.
+- Failures the store reports by itself (`onNotice`) are error toasts.
+- An outfit is named by one function (`screens/today/words.ts`): colour and kind of the outermost top and the trousers.
+  The engine's `reason` is stored whole; the screen shows only a remark that can be checked (rain, warmth, matching
+  leather), as a fragment, and otherwise nothing.
 - Mock mode (`npm run dev:mock`) runs everything in the browser with a drawn demo wardrobe of about 60 garments. No AWS.
 - Everything works with a keyboard, a screen reader, reduced motion and without WebGL.
 
@@ -156,10 +163,11 @@ own faces; nothing loads from another site.
 12. **Caps**: sign-up closes at 20 confirmed accounts a day and takes at most 30 attempts a day. Accounts already waiting
     for their code can still confirm, so a day can exceed 20.
 13. **The phone view.** Below 900 px one bar lies along the bottom with Today, Wardrobe, Add and Account: icons only, each
-    named for screen readers and as a tooltip, targets at least 48 px, clear of the safe area. The current place has a pill, a
-    line and a heavier icon, so colour is not needed. The rail on a computer has the same four, with words. On a phone or
+    named for screen readers and as a tooltip, targets at least 48 px, clear of the safe area. The current place has a filled
+    (or, for the hanger, heavier) icon in the text colour, the others are outline and muted, so colour is not needed. The rail
+    on a computer has the same four, with words: under the icons, and beside them from 1264 px. On a phone or
     tablet held upright, Today opens with the sheet closed: the figure, one line of weather and occasion, Back, the main
-    action and Next. `Details`, a swipe up, opens the rest (name, marks, pieces, reason, laundry, turn buttons); it closes by
+    action and Next. `Details`, a swipe up, opens the rest (name, marks, pieces, reason, laundry); it closes by
     `Details`, a swipe down on its top row or Escape. Held sideways and on computers everything shows. This replaces the tab
     bar and resting sheet in `visual-direction.md` section 3. Today places `GetAppOffer` (`ui/GetApp.tsx`) at the top of
     the sheet, loaded on demand.
@@ -197,9 +205,10 @@ wired by hand for the press or the tap.
 - The audio device is made while idle, never inside a tap, and resumed on a gesture. On iPhone the audio session is
   `ambient`: music keeps playing and the silent switch is respected. The sounds and haptics switches apply. Vibration:
   10 ms on success, `[14, 50, 14]` on failure.
-- **Press:** 0.97 on pointer down (90 ms), spring back (240 ms), a light in the control's own ink from the tap point.
-- **Results:** `<Button>`, `IconButton` and `WearButton` whose `onClick` returns a promise show busy (ring; taps ignored,
+- **Press:** 0.97 on pointer down (90 ms), spring back (240 ms), and a flat tint while held.
+- **Results:** `<Button>`, `IconButton`, an action `Row` and `WearButton` whose `onClick` returns a promise show busy (ring; taps ignored,
   focus kept), then done (drawn tick, 1600 ms) only once it resolved, or error (nudge, 900 ms) when it rejects or answers
   `false`. A handler that catches its own error must return `false`. The reason is shown by the caller, with
-  `toastError` for a toast. The button's width does not change.
+  `toastError` for a toast. The store's changes resolve to `false` when this device could not write them down (its
+  notice says so), so no tick is drawn. The button's width does not change.
 - Reduced motion stills the press, ring, tick and nudge.

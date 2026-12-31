@@ -51,6 +51,11 @@ describe("the front page", () => {
     act(() => document.querySelector<HTMLButtonElement>('[aria-label="Not now"]')!.click());
     expect(links()).toEqual([]);
   });
+  it("leaves a phone's first view to the outfit", async () => {
+    agent = IPHONE;
+    await show("GetAppOffer");
+    expect(document.body.textContent).toBe("");
+  });
   it("is silent in the desktop app", async () => {
     (window as { __WARDROBE_DESKTOP__?: boolean }).__WARDROBE_DESKTOP__ = true;
     await show("GetAppOffer");
@@ -67,14 +72,16 @@ describe("Account", () => {
   it("keeps the downloads after installing", async () => {
     localStorage.setItem("wardrobe-installed", "1");
     await show("GetAppSection");
-    expect(text()).toContain("You have the app.");
+    expect(text()).toContain("You have the app");
     expect(links()).toEqual(["/downloads/Wardrobe.dmg", "/downloads/Wardrobe-Setup.exe"]);
   });
   it("shows an iPhone the steps", async () => {
     agent = IPHONE;
     await show("GetAppSection");
+    expect(links()).toEqual([]);
+    await click("Add to Home Screen");
     expect(text()).toContain("Tap Add to Home Screen.");
     await click("It's on my phone");
-    expect(text()).toContain("You have the app.");
+    expect(text()).toContain("You have the app");
   });
 });

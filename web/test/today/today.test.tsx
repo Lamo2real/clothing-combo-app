@@ -24,7 +24,8 @@ describe("the outfit", () => {
     await open();
     expect(app.title()).not.toBe("");
     expect(app.pieces().length).toBeGreaterThanOrEqual(3);
-    expect(document.querySelector(".today__why")?.textContent).toMatch(/^[A-Z].*\.$/);
+    // A reason shows only when it is a checkable fact, as a fragment (words.test.ts).
+    expect(document.querySelector(".today__why")?.textContent ?? "").not.toMatch(/\.$/);
     expect(app.button("Back").disabled).toBe(true);
     expect(app.button("Next").disabled).toBe(false);
     // Without WebGL the outfit is laid flat, from the pieces' own pictures.
@@ -98,7 +99,8 @@ describe("the outfit", () => {
     const ids = ["demo-02", "demo-34", "demo-47"];
     await open({ server: async (api) => void (await api.putWear(localDay(), ids)) });
     expect(app.pieces()).toEqual(["Navy T-shirt", "Beige chinos", "Brown leather loafers"]);
-    expect(app.title()).toBe("Today's outfit");
+    // Named by the pieces themselves, so a worn outfit that has no sentence still has its name.
+    expect(app.title()).toBe("Navy T-shirt, beige chinos");
     expect(document.querySelector(".wear--on")).not.toBeNull();
     app.click("Next");
     expect(document.querySelector(".wear--on")).toBeNull();
@@ -179,6 +181,43 @@ describe("the phone's sheet", () => {
   });
 });
 
+describe("a double tap on the figure", () => {
+  const tap = (x: number, target = document.querySelector(".stage")!) =>
+    app.act(() => {
+      for (const type of ["pointerdown", "pointerup"]) {
+        target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 100 }));
+      }
+    });
+
+  it("likes the outfit and never takes the like back; one tap or two apart do nothing", async () => {
+    await open();
+    tap(100);
+    tap(300);
+    await app.settle();
+    expect(app.store.getState().marks.liked).toHaveLength(0);
+    tap(300);
+    await app.settle();
+    expect(app.store.getState().marks.liked).toHaveLength(1);
+    expect(document.querySelector(".stage__pop")).not.toBeNull();
+    tap(300);
+    tap(300);
+    await app.settle();
+    expect(app.store.getState().marks.liked).toHaveLength(1);
+  });
+});
+
+describe("the sheet's focus", () => {
+  it("moves into the sheet and comes back to Details on Escape and on Close", async () => {
+    await open();
+    for (const close of [() => app.key("Escape", document.activeElement!), () => app.click("Close")]) {
+      app.click("Details");
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Outfit details");
+      close();
+      expect(document.activeElement).toBe(app.button("Details"));
+    }
+  });
+});
+
 describe("weather and occasion", () => {
   it("is one control, and a choice by hand makes a fresh pick", async () => {
     await open();
@@ -211,7 +250,7 @@ describe("laundry", () => {
   it("asks the day after wearing, once", async () => {
     await open({ server: async (api) => void (await api.putWear(daysAgo(1), ["demo-02", "demo-34", "demo-47"])) });
     expect(app.text()).toContain("Anything from yesterday to wash?");
-    app.click("Choose");
+    app.click("Anything from yesterday to wash?");
     app.click("Put in the wash");
     await app.settle();
     const washing = app.store.getState().garments.filter((g) => g.unavailable).map((g) => g.id);
@@ -229,8 +268,29 @@ describe("gaps", () => {
       },
     });
     expect(app.title()).toBe("Your wardrobe is empty");
-    expect(app.button("Add clothes")).toBeDefined();
+    expect(app.button("Add photos")).toBeDefined();
     expect(app.find("Next")).toBeUndefined();
+  });
+
+  it("says so with the sheet closed when the last outfit of the day is up", async () => {
+    await open();
+    // Only what is on screen stays, with a second pair of shoes: the day's outfits are soon used up.
+    const names = app.pieces();
+    app.act(() => {
+      const all = app.store.getState().garments;
+      const kept = all.filter((g) => names.includes(g.name));
+      const spare = all.find((g) => g.slot === "shoes" && !names.includes(g.name) && g.status === "ready")!;
+      void app.store.updateGarments(all.filter((g) => !kept.includes(g) && g !== spare).map((g) => g.id), { unavailable: true });
+    });
+    await app.settle();
+    for (let i = 0; i < 40 && !app.button("Next").disabled; i++) {
+      app.click("Next");
+      await app.settle();
+    }
+    expect(app.button("Next").disabled).toBe(true);
+    expect(app.button("Back").disabled).toBe(false);
+    expect(document.querySelector("p.today__notice")?.textContent).toBe("Last outfit for today");
+    expect(app.button("Details").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("names what is missing and can bring it back from the wash", async () => {

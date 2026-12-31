@@ -1,10 +1,13 @@
-// Getting the app (docs/CONTRACTS.md section 8). GetAppOffer: one quiet line on the front page, gone once the app is
-// installed or put off. GetAppSection: the same in Account, where it can always be found again.
+// Getting the app (docs/CONTRACTS.md section 8). GetAppOffer: one quiet line on a computer's front page, gone once the
+// app is installed or put off. GetAppSection: in Account, on every device, where it can always be found again.
 import { useEffect, useState } from "react";
 import { detectOs, planFor, type DeviceOs, type DownloadManifest, type Plan } from "../app/device";
 import { notNow, promptInstall, setInstalled, useInstall, userAgent } from "../app/install";
 import { Button, IconButton } from "./Button";
+import { Icon } from "./icons";
+import { Row, Rows } from "./Row";
 import { Sheet } from "./Sheet";
+import { toastError } from "./toast";
 import "./GetApp.css";
 
 const NAME = { mac: "Mac", windows: "Windows" } as const;
@@ -43,44 +46,38 @@ function Steps({ plan }: { plan: Extract<Plan, { kind: "ios-steps" | "android-st
   );
 }
 
-/** A download, the browser's install, or the Home Screen steps. */
-function Action({ plan, main }: { plan: Plan; main?: boolean }) {
-  const [asking, setAsking] = useState(false);
+const installAsked = () => promptInstall().catch(() => (toastError("The app could not be installed"), false));
+
+/** The installer for this computer. A download alone is not an install, so the person says when it is. */
+function Download({ plan, main }: { plan: Extract<Plan, { kind: "download" }>; main?: boolean }) {
   const [started, setStarted] = useState(false);
-  if (plan.kind === "download") {
-    return (
-      <div className="getapp__do">
-        <a className="btn btn--outlined getapp__link" data-press="" href={plan.file.path} download onClick={() => setStarted(true)}>
-          Get the {NAME[plan.os]} app
-        </a>
-        {started && (
-          <>
-            <p className="getapp__note" role="status">Open the file when it has downloaded. {FIRST_OPEN[plan.os]}</p>
-            <Button variant="quiet" icon="check" onClick={() => setInstalled(true)}>I installed it</Button>
-          </>
-        )}
-      </div>
-    );
-  }
-  if (plan.kind === "prompt") {
-    return <Button onClick={() => void promptInstall().catch(() => undefined)}>Install app</Button>;
-  }
-  const have = <Button variant={main ? "quiet" : "primary"} icon="check" onClick={() => setInstalled(true)}>It's on my phone</Button>;
-  if (main) {
-    return (
-      <div className="getapp__do">
-        <Steps plan={plan} />
-        {have}
-      </div>
-    );
-  }
+  return (
+    <div className="getapp__do">
+      <a className={`btn btn--${main ? "primary" : "outlined"} getapp__link`} data-press="" href={plan.file.path} download
+        onClick={() => setStarted(true)}>
+        {main && <Icon name="download" size={20} />}
+        {main ? `Download for ${NAME[plan.os]}` : `Get the ${NAME[plan.os]} app`}
+      </a>
+      {started && (
+        <>
+          <p className="getapp__note" role="status">Open the file when it has downloaded. {FIRST_OPEN[plan.os]}</p>
+          <Button variant="quiet" icon="check" onClick={() => setInstalled(true)}>I installed it</Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A row that opens the Home Screen steps. */
+function HomeScreen({ plan }: { plan: Extract<Plan, { kind: "ios-steps" | "android-steps" }> }) {
+  const [asking, setAsking] = useState(false);
   return (
     <>
-      <Button onClick={() => setAsking(true)}>Add to Home Screen</Button>
+      <Row icon="download" label="Add to Home Screen" onClick={() => setAsking(true)} />
       <Sheet open={asking} onClose={() => setAsking(false)} title="Add to Home Screen">
         <div className="getapp__do">
           <Steps plan={plan} />
-          {have}
+          <Button variant="primary" icon="check" onClick={() => setInstalled(true)}>It's on my phone</Button>
         </div>
       </Sheet>
     </>
@@ -90,11 +87,13 @@ function Action({ plan, main }: { plan: Plan; main?: boolean }) {
 const planHere = (manifest: DownloadManifest | null, canPrompt: boolean) => planFor(currentOs(), manifest, canPrompt, userAgent());
 
 function Offer({ manifest, canPrompt }: { manifest: DownloadManifest | null; canPrompt: boolean }) {
+  const os = currentOs();
   const plan = planHere(manifest, canPrompt);
-  if (!plan) return null;
+  // A phone's first view is the outfit: the app is a row in Account there.
+  if (os === "ios" || os === "android" || (plan?.kind !== "download" && plan?.kind !== "prompt")) return null;
   return (
     <aside className="getapp" aria-label="Get the app">
-      <Action plan={plan} />
+      {plan.kind === "download" ? <Download plan={plan} /> : <Button onClick={installAsked}>Install app</Button>}
       <IconButton icon="close" label="Not now" onClick={notNow} />
     </aside>
   );
@@ -125,14 +124,19 @@ export function GetAppSection() {
   });
   if (!installed && !mine && !others.length) return null;
   return (
-    <section aria-labelledby="getapp-title">
-      <h2 id="getapp-title" className="title">Get the app</h2>
-      {installed && <p>{inApp ? "You are using the app." : "You have the app."}</p>}
-      {installed && !inApp && <Button variant="quiet" onClick={() => setInstalled(false)}>Show how to get it again</Button>}
-      {mine && <Action plan={mine} main />}
+    <Rows title="Get the app">
+      {installed && <Row icon="check" label={inApp ? "You are using the app" : "You have the app"} />}
+      {installed && !inApp && <Row icon="retry" label="Show how to get it again" chevron onClick={() => setInstalled(false)} />}
+      {mine?.kind === "download" && <Download plan={mine} main />}
+      {mine?.kind === "prompt" && <Row icon="download" label="Install app" chevron onClick={installAsked} />}
+      {(mine?.kind === "ios-steps" || mine?.kind === "android-steps") && <HomeScreen plan={mine} />}
       {others.map(({ os, file }) => (
-        <a key={os} className="btn btn--quiet getapp__link" href={file.path} download>Download for {NAME[os]}</a>
+        <a key={os} className="row" data-press="" href={file.path} download>
+          <Icon name="download" />
+          <span className="row__text">Download for {NAME[os]}</span>
+          <span className="row__end"><Icon name="download" size={20} /></span>
+        </a>
       ))}
-    </section>
+    </Rows>
   );
 }

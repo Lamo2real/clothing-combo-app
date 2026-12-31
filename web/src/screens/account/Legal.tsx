@@ -1,4 +1,5 @@
-// Drafts. Every statement here must match what the app and infra/ really do; the owner reviews them before launch.
+// Drafts, not yet approved: before launch the owner reviews them and fills in the bracketed lines (who is responsible,
+// contact, price, age, liability, law). Every statement here must match what the app and infra/ really do.
 import { Button } from "../../ui/Button";
 import { Sheet } from "../../ui/Sheet";
 
@@ -80,7 +81,6 @@ export function Legal({ doc, onClose }: { doc: LegalDoc | null; onClose(): void 
   return (
     <Sheet open={!!doc} onClose={onClose} title={doc === "terms" ? "Terms" : "Privacy notice"}>
       <div className="acct-legal">
-        <p className="acct-legal__draft">Draft. It needs the owner's review before it is final.</p>
         {doc === "terms" ? <Terms /> : <Privacy />}
         <Button onClick={onClose}>Done</Button>
       </div>

@@ -84,8 +84,9 @@ describe("edits", () => {
 });
 
 describe("the virtual grid", () => {
-  it("has two columns on phones and at most six", () => {
-    expect([columnsFor(328), columnsFor(358), columnsFor(900), columnsFor(1216)]).toEqual([2, 2, 4, 6]);
+  it("has three columns on phones and five to eight on computers", () => {
+    expect([360, 375, 390, 700].map(columnsFor)).toEqual([3, 3, 3, 4]);
+    expect([804, 1156, 1220, 1436, 1900].map(columnsFor)).toEqual([5, 6, 6, 7, 8]);
   });
 
   it("draws only the rows near the screen", () => {

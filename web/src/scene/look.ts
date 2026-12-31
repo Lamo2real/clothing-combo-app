@@ -18,13 +18,8 @@ export interface Look {
   mannequin: BufferGeometry;
   mannequinMaterial: { color: string; roughness: number; metalness: number };
   triangles: number;
-  /** For each geometry that reaches the ground, only its low triangles: all the wet patch can show. */
-  reflected: Map<BufferGeometry, BufferGeometry>;
   dispose(): void;
 }
-
-/** Nothing higher than this shows in the wet ground. */
-export const REFLECTED_BELOW = 0.45;
 
 /** Everything about an outfit that changes its shape or colour; a late atlas does not. */
 export const lookKey = (garments: readonly SceneGarment[], detail: "high" | "low") =>
@@ -33,7 +28,7 @@ export const lookKey = (garments: readonly SceneGarment[], detail: "high" | "low
 type Range = { geometry: BufferGeometry; start: number; count: number; tint?: Color };
 
 /**
- * On the low tier's 15 draw calls (with the body, buttons, buckles, floor and shadow) there is room for
+ * On the low tier's 15 draw calls (with the body, buttons, buckles and shadow) there is room for
  * ten garments of their own. Past that, the smallest things give up their photo for their plain colour
  * and are drawn with the buttons.
  */
@@ -51,21 +46,6 @@ function view({ geometry, start, count }: Range): BufferGeometry {
   for (const [name, attribute] of Object.entries(geometry.attributes)) out.setAttribute(name, attribute);
   const index = geometry.index!.array as Uint16Array | Uint32Array;
   out.setIndex(new BufferAttribute(index.subarray(start, start + count), 1));
-  return out;
-}
-
-function lowPart(geometry: BufferGeometry): BufferGeometry | null {
-  const position = geometry.getAttribute("position");
-  const index = geometry.index!.array;
-  const keep: number[] = [];
-  for (let t = 0; t < index.length; t += 3) {
-    const a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
-    if (Math.min(position.getY(a), position.getY(b), position.getY(c)) < REFLECTED_BELOW) keep.push(a, b, c);
-  }
-  if (!keep.length) return null;
-  const out = new BufferGeometry();
-  for (const [name, attribute] of Object.entries(geometry.attributes)) out.setAttribute(name, attribute);
-  out.setIndex(keep);
   return out;
 }
 
@@ -129,13 +109,7 @@ export function buildLook(garments: readonly SceneGarment[], detail: "high" | "l
   const mannequin = new BufferGeometry();
   for (const [name, attribute] of Object.entries(outfit.mannequin.attributes)) mannequin.setAttribute(name, attribute);
   mannequin.setIndex(outfit.mannequin.index);
-  const reflected = new Map<BufferGeometry, BufferGeometry>();
-  for (const whole of [mannequin, ...parts.map((p) => p.geometry), ...extra]) {
-    const low = whole && lowPart(whole);
-    if (whole && low) reflected.set(whole, low);
-  }
   return {
-    reflected,
     key: lookKey(garments, detail),
     parts,
     detail: extra[0],
@@ -144,11 +118,6 @@ export function buildLook(garments: readonly SceneGarment[], detail: "high" | "l
     mannequinMaterial: outfit.mannequinMaterial,
     triangles: outfit.triangles,
     dispose() {
-      // The vertices go with the whole geometries below, so these give up only their triangle lists.
-      for (const low of reflected.values()) {
-        for (const name of Object.keys(low.attributes)) low.deleteAttribute(name);
-        low.dispose();
-      }
       for (const p of parts) p.geometry.dispose();
       for (const g of extra) g?.dispose();
       for (const name of Object.keys(mannequin.attributes)) mannequin.deleteAttribute(name);

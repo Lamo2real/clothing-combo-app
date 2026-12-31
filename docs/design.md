@@ -73,8 +73,8 @@ tooltips. Computers: a left rail with the same icons and words.
 **Today.** The outfit is the song that is playing. The figure fills everything above the controls, from the very top. On it:
 weather and occasion as one small line, top left; a small turn-round icon, top right. Under it one line: outfit name (17/600)
 with the heart at its end. Then the transport row: Back (icon), Wear today (the one filled pill), Next (icon). Nothing else.
-Swiping up, or the small chevron by the name, opens the sheet: piece thumbnails, then plain rows for reason, save, not for me,
-laundry. Double tap on the figure likes it, with a heart that pops once. Dragging the figure only ever turns it.
+Swiping up, or the small chevron by the name, opens the sheet: piece thumbnails, then plain rows for save, not for me,
+laundry, with the reason as one muted line only when it states a fact that can be checked. Double tap on the figure likes it, with a heart that pops once. Dragging the figure only ever turns it.
 The end of the day's outfits and a waiting laundry question must be noticed with the sheet closed.
 The app offer never appears on this first view on phones; it is a row in Account, and one line on a computer.
 
@@ -89,7 +89,8 @@ The first photo starts within 170 px of the top on a phone.
 rows. Editing is rows with their value and a chevron. Delete is the last row, in red.
 
 **Add.** Two choices at once: take photos, choose photos. No instruction paragraph; the tip lives on the camera screen. What
-is uploading shows as tiles with their own progress. "Needs a look" is one row with a count that opens the first item.
+is uploading shows as tiles with their own progress. "Needs a look" is one row with a count that opens the first item, with the pieces to
+check listed under it. Computers have a drop area and the latest pieces below.
 
 **Sign in.** The word Wardrobe, two fields, Log in, Forgot password, and Create account at the bottom. No picture, no slogan.
 **Onboarding.** Two steps, skippable, one question or action each.

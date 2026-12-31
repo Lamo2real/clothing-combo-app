@@ -1,14 +1,29 @@
-// What is on its way to the server. Hundreds may be waiting: only a few are drawn, and every problem.
-import { useEffect, useRef, useState } from "react";
+// What is on its way to the server, as tiles. Hundreds may be waiting: only a few are drawn, and every problem.
+import { useEffect, useRef } from "react";
 import { store, useStore, type UploadView } from "../../data/store";
 import { Button } from "../../ui/Button";
 import { haptic } from "../../ui/feedback";
 import { Progress } from "../../ui/Progress";
 import { Thumb } from "../../ui/Thumb";
+import { toastError } from "../../ui/toast";
 import { plural } from "./ImportReview";
 
-const SHOWN = 8;
+const TILES = 12;
 const PROBLEMS_SHOWN = 30;
+
+/** Everything in this run of the queue, kept here so that leaving the screen does not restart the count. */
+const run = new Set<string>();
+
+const sayNo = (why: string) => () => {
+  toastError(why);
+  return false;
+};
+const retry = (id: string) => store.retryUpload(id).catch(sayNo("That could not be tried again. The photo is kept."));
+const drop = (id: string) => {
+  run.delete(id);
+  return store.removeUpload(id).catch(sayNo("That could not be removed. Try again."));
+};
+const all = (work: Promise<unknown>[]) => Promise.all(work).then((results) => !results.includes(false));
 
 export function Uploads() {
   const uploads = useStore((s) => s.uploads);
@@ -18,9 +33,8 @@ export function Uploads() {
 
   const going = uploads.filter((u) => u.state === "waiting" || u.state === "uploading");
   const problems = uploads.filter((u) => u.state === "failed" || u.state === "duplicate");
-  // The largest the queue has been since it was last empty, for one bar over the whole lot.
-  const [total, setTotal] = useState(0);
-  if (going.length > total || (!going.length && total)) setTotal(going.length);
+  if (!going.length) run.clear();
+  going.forEach((u) => run.add(u.id));
   const busy = useRef(false);
   useEffect(() => {
     if (busy.current && !going.length && !problems.length) haptic("uploaded");
@@ -28,32 +42,27 @@ export function Uploads() {
   }, [going.length, problems.length]);
 
   if (!going.length && !problems.length) return null;
-  const done = Math.max(0, total - going.length) + going.reduce((sum, u) => sum + u.progress, 0);
+  const finished = Math.max(0, run.size - going.length - problems.filter((u) => run.has(u.id)).length);
+  const done = finished + going.reduce((sum, u) => sum + u.progress, 0);
   const failed = problems.filter((u) => u.state === "failed");
   const repeats = problems.filter((u) => u.state === "duplicate");
+  const tiles = going.length > TILES ? going.slice(0, TILES - 1) : going;
+  const nameOf = (id?: string) => (id ? garments.find((g) => g.id === id) : undefined);
 
-  const tile = (u: UploadView) => {
-    const twin = u.duplicateOf ? garments.find((g) => g.id === u.duplicateOf) : undefined;
-    const replaced = u.replaces ? garments.find((g) => g.id === u.replaces) : undefined;
+  const problem = (u: UploadView) => {
+    const twin = nameOf(u.duplicateOf);
+    const replaced = nameOf(u.replaces);
     return (
-      <li key={u.id} className="queue__tile">
+      <li key={u.id} className="queue__row">
         <Thumb src={u.preview} alt="Photo to upload" />
         <div className="queue__text">
-          {replaced && <p className="caption">New photos for {replaced.name}</p>}
+          {replaced && <p className="meta">New photos for {replaced.name}</p>}
           {u.state === "failed" && <p className="cap-problem">{u.problem ?? "The photo could not be uploaded."}</p>}
           {u.state === "duplicate" && <p>You have already added this photo{twin ? `: ${twin.name}` : ""}.</p>}
-          {(u.state === "waiting" || u.state === "uploading") && (
-            <>
-              <p className="caption">{!online ? "Waiting for a connection" : u.state === "uploading" ? "Uploading" : "Waiting"}</p>
-              <Progress value={u.progress} label="Upload" />
-            </>
-          )}
-          {(u.state === "failed" || u.state === "duplicate") && (
-            <div className="cap-row cap-row--start">
-              {u.state === "failed" && <Button icon="retry" onClick={() => void store.retryUpload(u.id)}>Try again</Button>}
-              <Button variant="quiet" onClick={() => void store.removeUpload(u.id)}>Remove</Button>
-            </div>
-          )}
+          <div className="cap-row cap-row--start">
+            {u.state === "failed" && <Button icon="retry" onClick={() => retry(u.id)}>Try again</Button>}
+            <Button variant="quiet" onClick={() => drop(u.id)}>Remove</Button>
+          </div>
         </div>
         {twin && <Thumb src={twin.images?.thumb} alt={twin.name} retryKey={media} />}
       </li>
@@ -61,33 +70,42 @@ export function Uploads() {
   };
 
   return (
-    <section className="cap-section" aria-labelledby="queue-title">
+    <section className="cap-section" aria-label="Uploads">
       <header className="cap-section__head">
-        <h2 id="queue-title" className="title">Uploads</h2>
-        <p className="secondary count" role="status">
+        <h2 className="name">{!going.length ? "Uploads" : online ? "Uploading" : "Waiting for a connection"}</h2>
+        <p className="meta count" role="status">
           {[
-            going.length ? `${plural(going.length, "item")} ${online ? "uploading" : "waiting"}` : "",
+            going.length ? `${finished.toLocaleString("en-GB")} of ${run.size.toLocaleString("en-GB")} uploaded` : "",
             failed.length ? `${failed.length} did not upload` : "",
             repeats.length ? `${repeats.length} already added` : "",
           ].filter(Boolean).join(", ")}
         </p>
       </header>
-      {going.length > 0 && <Progress value={done / Math.max(1, total)} label="All uploads" />}
+      {going.length > 0 && <Progress value={done / Math.max(1, run.size)} label="All uploads" />}
       {(failed.length > 1 || repeats.length > 1) && (
         <div className="cap-row cap-row--start">
-          {failed.length > 1 && <Button onClick={() => failed.forEach((u) => void store.retryUpload(u.id))}>Try all again</Button>}
-          {repeats.length > 1 && <Button onClick={() => repeats.forEach((u) => void store.removeUpload(u.id))}>Remove repeats</Button>}
+          {failed.length > 1 && <Button onClick={() => all(failed.map((u) => retry(u.id)))}>Try all again</Button>}
+          {repeats.length > 1 && <Button onClick={() => all(repeats.map((u) => drop(u.id)))}>Remove repeats</Button>}
         </div>
       )}
-      <ul className="queue">
-        {problems.slice(0, PROBLEMS_SHOWN).map(tile)}
-        {going.slice(0, SHOWN).map(tile)}
-      </ul>
-      {(problems.length > PROBLEMS_SHOWN || going.length > SHOWN) && (
-        <p className="caption count">
-          And {Math.max(0, problems.length - PROBLEMS_SHOWN) + Math.max(0, going.length - SHOWN)} more. You can close the app: uploads carry on when you open it again.
-        </p>
+      {problems.length > 0 && <ul className="queue">{problems.slice(0, PROBLEMS_SHOWN).map(problem)}</ul>}
+      {problems.length > PROBLEMS_SHOWN && <p className="meta count">And {plural(problems.length - PROBLEMS_SHOWN, "more problem")}</p>}
+      {going.length > 0 && (
+        <ul className="tiles">
+          {tiles.map((u, i) => {
+            const replaced = nameOf(u.replaces);
+            return (
+              <li key={u.id} className="tile">
+                <Thumb src={u.preview} alt="Photo to upload" />
+                {replaced && <span className="tile__note">New photos for {replaced.name}</span>}
+                <Progress value={u.progress} label={`Upload ${i + 1}`} />
+              </li>
+            );
+          })}
+          {going.length > tiles.length && <li className="tile tile--more">+{(going.length - tiles.length).toLocaleString("en-GB")}</li>}
+        </ul>
       )}
+      {going.length > tiles.length && <p className="meta">You can close the app: uploads carry on when you open it again.</p>}
     </section>
   );
 }

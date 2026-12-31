@@ -9,6 +9,8 @@ test("first outfit: named, explained, listed and accessible", async ({ page }) =
   await openDetails(page);
   await expect(pieces(page).first()).toBeVisible();
   await accessible(page);
+  // The open sheet on a phone lies over the weather: close it first.
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Set weather/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await accessible(page);
@@ -41,42 +43,67 @@ test("wear today is remembered after a reload", async ({ page }) => {
 
 test("a saved and liked outfit is listed in Wardrobe", async ({ page }) => {
   await openToday(page);
-  await openDetails(page);
+  // The heart is on the line under the figure; saving is in the details.
   await page.getByRole("button", { name: "Like", exact: true }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Like", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await openDetails(page);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  if (await close.isVisible()) await close.click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Wardrobe" }).filter({ visible: true }).click();
-  await page.getByRole("radio", { name: "Saved outfits" }).click();
+  await page.getByRole("tab", { name: "Saved" }).click();
   await expect(page.getByRole("list", { name: "Saved outfits" }).getByRole("heading")).toHaveCount(1);
   await accessible(page);
 });
 
-test("a phone opens on the figure and three buttons, with the rest one tap or swipe away", async ({ page }, info) => {
-  test.skip(info.project.name === "chromium-desktop", "a computer shows the sheet beside the figure");
+test("a phone opens on the figure, one line and three buttons, with the rest one tap or swipe away", async ({ page }, info) => {
+  test.skip(info.project.name === "chromium-desktop", "a computer shows everything beside the figure");
   await openToday(page);
-  const rest = [pieces(page).first(), page.getByRole("button", { name: "Like", exact: true }), page.getByRole("button", { name: "Not for me" }), page.getByRole("button", { name: "Turn around" })];
+  for (const shown of ["Like", "Turn around", "Back", "Next"]) await expect(page.getByRole("button", { name: shown, exact: true })).toBeVisible();
+  const rest = [pieces(page).first(), page.getByRole("button", { name: "Save", exact: true }), page.getByRole("button", { name: "Not for me" })];
   for (const hidden of rest) await expect(hidden).toBeHidden();
   const handle = page.getByRole("button", { name: "Details" });
   await handle.click();
   await expect(handle).toHaveAttribute("aria-expanded", "true");
   for (const shown of rest) await expect(shown).toBeVisible();
+  await accessible(page);
   await page.keyboard.press("Escape");
   await expect(handle).toHaveAttribute("aria-expanded", "false");
-  // A swipe up on the sheet opens it, a swipe down on its top row closes it, and neither presses a button.
-  const swipe = async (by: number) => {
-    const at = (await handle.boundingBox())!;
+  await expect(handle).toBeFocused();
+  // A swipe up under the figure opens the sheet and a swipe down on its top closes it; neither presses a button.
+  const swipe = async (from: ReturnType<typeof page.locator>, by: number) => {
+    await page.waitForTimeout(350);
+    const at = (await from.boundingBox())!;
     const x = at.x + at.width / 2, y = at.y + at.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + by, { steps: 8 });
     await page.mouse.up();
   };
-  await swipe(-120);
+  await swipe(page.locator(".today__name h1"), -120);
   await expect(handle).toHaveAttribute("aria-expanded", "true");
-  await swipe(120);
+  await swipe(page.locator(".today__sheethead h2"), 120);
+  await expect(handle).toHaveAttribute("aria-expanded", "false");
+  // A finger that slides up off Next opens nothing.
+  await swipe(page.getByRole("button", { name: "Next", exact: true }), -120);
   await expect(handle).toHaveAttribute("aria-expanded", "false");
 });
+
+// The smallest phones, with a browser's bars taking height: the tab bar once lay over Next.
+for (const [width, height] of [[375, 548], [320, 568]] as const) {
+  test(`at ${width}x${height} the three controls stand clear of the bar`, async ({ page }, info) => {
+    test.skip(info.project.name === "chromium-desktop", "a computer has no bar at the bottom");
+    await page.setViewportSize({ width, height });
+    await openToday(page);
+    const floor = (await page.getByRole("navigation", { name: "Main" }).filter({ visible: true }).boundingBox())!.y;
+    for (const name of ["Back", "Next", "Like"]) {
+      const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(floor);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
 
 test("the bar is icons with names, big enough to press, and marks where you are", async ({ page }, info) => {
   test.skip(info.project.name === "chromium-desktop", "a computer has the rail, with words");

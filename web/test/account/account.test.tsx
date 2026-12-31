@@ -5,6 +5,7 @@ import { Failure } from "../../src/data/http";
 import type { Store } from "../../src/data/store";
 import Account from "../../src/screens/account";
 import { passwordProblem } from "../../src/screens/account/password";
+import { dismiss, toasts } from "../../src/ui/toast";
 import { world } from "../data/world";
 import { all, button, click, field, mount, settle, text, type } from "../wardrobe/screen";
 
@@ -28,7 +29,10 @@ beforeEach(async () => {
   history.replaceState(null, "", "/account");
   w = world();
 });
-afterEach(() => unmount());
+afterEach(() => {
+  unmount();
+  toasts.get().forEach((t) => dismiss(t.id));
+});
 
 async function signedIn() {
   store = (await w.ready()).store;
@@ -72,10 +76,20 @@ describe("signing in", () => {
     expect(alerts()).toContain("That email or password is not right.");
   });
 
-  it("opens the privacy notice and marks it as a draft", async () => {
+  it("can show the password", async () => {
+    await signedOut();
+    expect(field("Password").type).toBe("password");
+    await click("Show password");
+    expect(field("Password").type).toBe("text");
+    expect(button("Show password").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opens the privacy notice", async () => {
     await signedOut();
     await click("Privacy notice");
-    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Draft. It needs the owner's review");
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain("What is kept");
+    // The reminder that it is a draft is for us, not for the person reading it.
+    expect(document.querySelector("[role=dialog]")?.textContent).not.toContain("Draft");
   });
 });
 
@@ -143,7 +157,7 @@ describe("the introduction", () => {
     expect(styles[0]!.checked).toBe(true);
     await click(styles[2]!);
     await click("Continue");
-    await click("Open the camera");
+    await click("Add photos");
     await store.flush();
     expect(location.pathname).toBe("/add");
     expect(await w.server.me()).toMatchObject({ onboarded: true, style: "relaxed-tailoring" });
@@ -151,14 +165,33 @@ describe("the introduction", () => {
 });
 
 describe("settings", () => {
+  it("shows the themes as Dark and Light and stores the same ids as before", async () => {
+    await signedIn();
+    await click("Light");
+    expect(store.getState().me.settings.theme).toBe("linen");
+    await click("Dark");
+    expect(store.getState().me.settings.theme).toBe("dusk");
+  });
+
+  it("changes the style and the usual occasion", async () => {
+    await signedIn();
+    await click(/^Usual occasion/);
+    await click("Work");
+    expect(store.getState().me.settings.occasion).toBe("work");
+    await click(/^Style/);
+    await click(/^Smart casual/);
+    expect(store.getState().me.style).toBe("smart-casual");
+  });
+
   it("asks for the place only on a tap, and keeps one decimal", async () => {
     const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 59.3293, longitude: 18.0686 } } as GeolocationPosition));
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { geolocation: { getCurrentPosition } }));
     await signedIn();
     expect(getCurrentPosition).not.toHaveBeenCalled();
-    await click("Use my location");
+    await click(/^Use my location/);
     expect(store.getState().me.settings.place).toEqual({ lat: 59.3, lon: 18.1 });
-    await click("Switch off");
+    // The same switch turns it off again.
+    await click(/^Use my location/);
     expect(store.getState().me.settings.place).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -167,8 +200,9 @@ describe("settings", () => {
     const getCurrentPosition = (_: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError);
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { geolocation: { getCurrentPosition } }));
     await signedIn();
-    await click("Use my location");
-    expect(alerts()[0]).toContain("Location is blocked");
+    await click(/^Use my location/);
+    expect(toasts.get()).toEqual([expect.objectContaining({ error: true, message: expect.stringContaining("Location is blocked") })]);
+    expect(store.getState().me.settings.place).toBeNull();
     vi.unstubAllGlobals();
   });
 
@@ -180,7 +214,9 @@ describe("settings", () => {
     await tick(50);
     expect(text()).toContain("Getting your copy ready.");
     await tick(3100);
-    expect(button("Download your copy").getAttribute("href")).toContain("data:");
+    const copy = document.querySelector("a[download]")!;
+    expect(copy.textContent).toContain("Download your copy");
+    expect(copy.getAttribute("href")).toContain("data:");
     vi.useRealTimers();
   });
 
@@ -217,7 +253,7 @@ describe("settings", () => {
     await type("Your password", "right-pass-1");
     await click("Delete my account");
     expect(alerts()).toContain("Sign in again, then delete your account.");
-    expect(button("Sign out now")).toBeTruthy();
+    expect(button("Log out now")).toBeTruthy();
     expect(store.getState().session).toBe("signedIn");
   });
 
@@ -226,10 +262,10 @@ describe("settings", () => {
     // Two pairs under review, one photo not yet paired, and one item on the camera's tray.
     await store.drafts.put("kv", "capture.index", { items: [{ front: "a", back: "b" }, { front: "c" }], loose: ["d"], single: false, unread: 0 });
     await store.drafts.put("kv", "capture.camera", { kind: "top", current: {}, skippedBack: false, held: [{ id: "h", front: {}, back: {} }] });
-    await click("Sign out");
+    await click("Log out");
     expect(text()).toContain("Not sent yet: 6 photos.");
     expect(store.getState().session).toBe("signedIn");
-    await click("Sign out anyway");
+    await click("Log out anyway");
     await settle();
     expect(store.getState().session).toBe("signedOut");
   });
@@ -240,10 +276,10 @@ describe("settings", () => {
       await w.goOffline(store);
       await store.updateSettings({ sounds: false });
     });
-    await click("Sign out");
+    await click("Log out");
     expect(text()).toContain("Not sent yet: 1 change.");
     expect(store.getState().session).toBe("signedIn");
-    await click("Sign out anyway");
+    await click("Log out anyway");
     await settle();
     expect(store.getState().session).toBe("signedOut");
   });

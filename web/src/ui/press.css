@@ -1,17 +1,9 @@
-/* The press kit (ui/press.tsx). The dip and the light run from press.tsx (element.animate), so no control's own
-   transition is replaced. Here: the light's shape, the busy ring, the done tick and the error nudge. */
+/* The press kit (ui/press.tsx). The dip runs from press.tsx (element.animate), so no control's own transition is
+   replaced. Here: the pressed tint, the busy ring, the done tick and the error nudge. */
 
-/* The light stays inside the button. Specificity 0: a button that is absolute or fixed stays so. */
 :where(button, [data-press]) { position: relative; -webkit-tap-highlight-color: transparent; }
-
-.press-light {
-  position: absolute !important; inset: 0 !important; display: block !important; width: auto !important; margin: 0 !important;
-  padding: 0 !important; overflow: hidden; isolation: isolate; border-radius: inherit; pointer-events: none;
-}
-.press-light__spot {
-  position: absolute !important; display: block !important; margin: 0 !important; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, currentColor 40%, transparent);
-}
+/* Pressed: a flat tint in either theme. */
+:where(button, [data-press]):active:not(:disabled, [aria-disabled="true"], [data-sound="off"]) { box-shadow: inset 0 0 0 100px rgb(127 127 127 / 0.16); }
 
 /* All wordings share one cell, so the button is as wide as its widest from the start. */
 .press-label { display: inline-grid; justify-items: center; align-items: center; gap: inherit; min-width: 0; }
@@ -51,7 +43,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .press-spinner, .press-tick--draw path, [data-press-state="error"] { animation: none; }
-}
-@media (forced-colors: active) {
-  .press-light { display: none; }
 }

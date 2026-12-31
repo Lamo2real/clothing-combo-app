@@ -1,15 +1,11 @@
 // The browser side of getting the app: its install question, what was remembered, and which downloads exist.
-// Listens as soon as it is loaded, because the browser asks early.
+// The browser's question is caught by installEvents.ts, which the entry loads.
 import { useSyncExternalStore } from "react";
 import { isInstalled, parseManifest, type DownloadManifest } from "./device";
-
-interface InstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { asked, INSTALLED_KEY } from "./installEvents";
 
 // Not "wardrobe." names: signing out clears those, and the app stays installed.
-export const INSTALLED_KEY = "wardrobe-installed";
+export { INSTALLED_KEY };
 export const LATER_KEY = "wardrobe-getapp-later";
 const LATER_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -42,7 +38,6 @@ function write(key: string, value: string | null): void {
   }
 }
 
-let deferred: InstallPromptEvent | null = null;
 let manifest: DownloadManifest | null | undefined;
 let fetching = false;
 /** For this visit, when storage is blocked. */
@@ -72,7 +67,7 @@ function compute(): InstallState {
   return {
     inApp,
     installed: inApp || saidInstalled || isInstalled({ ...running, installedFlag: read(INSTALLED_KEY) }),
-    canPrompt: !!deferred,
+    canPrompt: !!asked.event,
     later: saidLater || (at > 0 && Date.now() - at < LATER_MS),
     manifest,
   };
@@ -97,9 +92,9 @@ export function notNow(): void {
 
 /** The browser's own install question. */
 export async function promptInstall(): Promise<void> {
-  const event = deferred;
+  const event = asked.event;
   if (!event) return;
-  deferred = null;
+  asked.event = null;
   await event.prompt();
   if ((await event.userChoice).outcome === "accepted") setInstalled(true);
   else changed();
@@ -133,17 +128,7 @@ async function loadManifest(): Promise<void> {
   changed();
 }
 
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferred = event as InstallPromptEvent;
-    changed();
-  });
-  window.addEventListener("appinstalled", () => {
-    deferred = null;
-    setInstalled(true);
-  });
-}
+asked.changed = (installed) => (installed ? setInstalled(true) : changed());
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

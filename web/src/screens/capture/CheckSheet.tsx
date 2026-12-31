@@ -1,4 +1,4 @@
-// "Check these": what was found, on one sheet. One tap confirms the type, colour, fit, fabric and points.
+// "Needs a look": what was found, on one sheet. One tap confirms the type, colour, fit, fabric and points.
 import { useEffect, useId, useState } from "react";
 import { Failure } from "../../data/http";
 import { store, useStore, type Change, type Points } from "../../data/store";
@@ -8,8 +8,10 @@ import { PALETTE } from "../../engine/palette";
 import { subDefaults, TAXONOMY } from "../../engine/taxonomy";
 import type { Garment, Slot, Texture } from "../../shared/types";
 import { Button } from "../../ui/Button";
-import { Progress } from "../../ui/Progress";
-import { Segmented } from "../../ui/Segmented";
+import { Choice } from "../../ui/Choice";
+import { Icon } from "../../ui/icons";
+import { Row } from "../../ui/Row";
+import { Segmented, Tabs } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { Thumb } from "../../ui/Thumb";
 import { toast } from "../../ui/toast";
@@ -99,15 +101,19 @@ export interface CheckProps {
   onRetake(garment: Garment): void;
 }
 
+/** Reasons that only repeat that there is something to check, which the sheet already says. */
+const SAYS_NOTHING = /^(We are not sure about this one|Check the points)/;
+
 export default function CheckSheet(props: CheckProps) {
+  const title = props.garment.status === "failed" ? "This one did not work" : "Check this one";
   return (
-    <Sheet open={props.open} onClose={props.onClose} title={props.garment.status === "failed" ? "This one did not work" : "Check this one"}>
+    <Sheet open={props.open} onClose={props.onClose} title={props.position ? `${title} · ${props.position}` : title}>
       <Check key={props.garment.id} {...props} />
     </Sheet>
   );
 }
 
-function Check({ garment, position, onNext, onRetake }: CheckProps) {
+function Check({ garment, onNext, onRetake }: CheckProps) {
   const id = useId();
   const online = useStore((s) => s.online);
   const media = useStore((s) => s.media);
@@ -119,7 +125,7 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
   const edit = (next: Partial<Fields>) => setEdits((e) => ({ ...e, ...next }));
   const { shapes, points, setPoints, loading } = usePoints(garment, fields.sub, fields.fit);
   const [side, setSide] = useState<PhotoSide>("front");
-  const [busy, setBusy] = useState(false);
+  const [choosingColour, setChoosingColour] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   const remove = () => {
@@ -128,8 +134,8 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
     onNext();
   };
 
+  /** False when it did not work: the button nudges. */
   const confirm = async () => {
-    setBusy(true);
     setProblem(undefined);
     let kept = "";
     try {
@@ -141,23 +147,25 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
       }
       if (!garment.images?.front) return onNext();
       if (await store.bakeWith(garment.id, points)) onNext();
-      else setProblem(`${kept}The points did not work. Move them and try again.`);
+      else {
+        setProblem(`${kept}The points did not work. Move them and try again.`);
+        return false;
+      }
     } catch (e) {
       const offline = !store.getState().online || e instanceof TypeError;
       const why = offline ? "No connection. Try again when you are online."
         : e instanceof Failure || e instanceof Error ? e.message : "That did not work. Try again.";
       // Without a baker the type, colour, fit and fabric still count; only the 3D picture waits.
-      const waits = why === NO_BAKER ? " This piece waits under Check these until it can." : "";
+      const waits = why === NO_BAKER ? " This piece waits under Needs a look until it can." : "";
       setProblem(`${kept}${why}${waits}`);
-    } finally {
-      setBusy(false);
+      return false;
     }
   };
 
   const actions = (
-    <div className="cap-row cap-row--start">
-      <Button icon="camera" onClick={() => onRetake(garment)}>Retake photos</Button>
-      <Button variant="danger" icon="trash" onClick={remove}>Delete</Button>
+    <div>
+      <Row icon="camera" label="Retake photos" onClick={() => onRetake(garment)} />
+      <Row icon="trash" label="Delete" danger onClick={remove} />
     </div>
   );
 
@@ -166,17 +174,23 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
       <div className="check">
         <div className="check__photo"><Thumb src={garment.images?.thumb ?? garment.images?.front} alt={garment.name} retryKey={media} /></div>
         <p>{garment.problem ?? "This photo could not be processed."}</p>
-        <Button
-          variant="primary"
-          icon="retry"
-          onClick={() => {
-            void store.retryGarment(garment.id);
-            onNext();
-          }}
-        >
-          Try again
-        </Button>
         {actions}
+        <div className="check__confirm">
+          <div className="cap-row">
+            <Button onClick={onNext}>Later</Button>
+            <Button
+              variant="primary"
+              icon="retry"
+              onClick={() => {
+                const asked = store.retryGarment(garment.id);
+                onNext();
+                return asked;
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -190,12 +204,13 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
     ...PALETTE.map((p) => ({ name: p.name, hex: p.hex.toLowerCase() })).filter((p) => p.hex !== measured),
   ];
   const slots = [...new Set(TAXONOMY.map((t) => t.slot))];
+  const colourName = fields.hex === measured ? "as photographed" : nearestPalette(fields.hex, fields.sub).entry.name;
 
   return (
     <div className="check">
-      {(position || garment.problem) && <p className="secondary">{[position, garment.problem].filter(Boolean).join(". ")}</p>}
+      {garment.problem && !SAYS_NOTHING.test(garment.problem) && <p className="meta">{garment.problem}</p>}
       {garment.images?.back && (
-        <Segmented<PhotoSide>
+        <Tabs<PhotoSide>
           label="Photo"
           options={[{ value: "front", label: "Front" }, { value: "back", label: "Back" }] as const}
           value={side}
@@ -215,18 +230,17 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
         )}
         {(!url || !sidePoints) && <Thumb src={url ?? garment.images?.thumb} alt={garment.name} retryKey={media} />}
       </div>
-      {url && loading && <p className="caption" role="status">Finding the points</p>}
+      {url && loading && <p className="meta" role="status">Finding the points</p>}
       {url && sidePoints && (
-        <p className="caption">Drag each point onto its place. Left means the wearer&apos;s left, so it is on your right from the front.</p>
+        <p className="meta">Drag each point onto its place. Left is the wearer&apos;s left.</p>
       )}
 
-      <div className="field">
-        <label htmlFor={`${id}-type`}>Type</label>
-        <select
-          id={`${id}-type`}
+      <div>
+        <Choice
+          label="Type"
           value={fields.sub}
-          onChange={(e) => {
-            const next = subDefaults(e.target.value)!;
+          onChange={(value) => {
+            const next = subDefaults(value)!;
             edit({
               sub: next.sub,
               texture: next.sub === garment.sub ? garment.texture : next.texture,
@@ -240,12 +254,15 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
               {TAXONOMY.filter((t) => t.slot === slot).map((t) => <option key={t.sub} value={t.sub}>{cap(t.sub)}</option>)}
             </optgroup>
           ))}
-        </select>
-      </div>
-
-      <div className="field">
-        <span id={`${id}-colour`} className="check__label">Colour: {fields.hex === garment.hex.toLowerCase() ? "as photographed" : nearestPalette(fields.hex, fields.sub).entry.name}</span>
-        <div className="swatches" role="group" aria-labelledby={`${id}-colour`}>
+        </Choice>
+        <button type="button" data-press="" className="row" aria-expanded={choosingColour} aria-controls={`${id}-colours`}
+          onClick={() => setChoosingColour(!choosingColour)}>
+          <span className="row__text">Colour</span>
+          <span className="dot" style={{ background: fields.hex }} aria-hidden="true" />
+          <span className="row__value">{cap(colourName)}</span>
+          <span className="row__end"><Icon name={choosingColour ? "up" : "down"} size={20} /></span>
+        </button>
+        <div id={`${id}-colours`} className="swatches" role="group" aria-label="Colour" hidden={!choosingColour}>
           {colours.map((c) => (
             <button
               key={c.name}
@@ -261,10 +278,13 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
           <input type="color" className="swatch swatch--pick" aria-label="Another colour" value={fields.hex} onChange={(e) => edit({ hex: e.target.value })} />
         </div>
         {offPalette(fields.hex, fields.sub) && (
-          <p className="caption">
+          <p className="meta">
             The palette has nothing close to this colour, so outfits treat it as {nearestPalette(fields.hex, fields.sub).entry.name}. Pick a nearer colour if the photo got it wrong.
           </p>
         )}
+        <Choice label="Fabric" value={fields.texture} onChange={(texture) => edit({ texture: texture as Texture })}>
+          {FABRICS.map((f) => <option key={f} value={f}>{cap(f)}</option>)}
+        </Choice>
       </div>
 
       {!!info?.fits.length && (
@@ -279,21 +299,13 @@ function Check({ garment, position, onNext, onRetake }: CheckProps) {
         </div>
       )}
 
-      <div className="field">
-        <label htmlFor={`${id}-fabric`}>Fabric</label>
-        <select id={`${id}-fabric`} value={fields.texture} onChange={(e) => edit({ texture: e.target.value as Texture })}>
-          {FABRICS.map((f) => <option key={f} value={f}>{cap(f)}</option>)}
-        </select>
-      </div>
-
       {actions}
       <div className="check__confirm">
         {problem && <p className="cap-problem" role="alert">{problem}</p>}
-        {!online && !problem && <p className="caption">You are offline. Changes to the details are saved and sent later.</p>}
-        {busy && <Progress value={0.5} label="Saving" />}
+        {!online && !problem && <p className="meta">You are offline. Changes to the details are saved and sent later.</p>}
         <div className="cap-row">
-          <Button variant="quiet" onClick={onNext}>Later</Button>
-          <Button variant="primary" busy={busy} disabled={!!url && loading} onClick={() => void confirm()}>Looks right</Button>
+          <Button onClick={onNext}>Later</Button>
+          <Button variant="primary" disabled={!!url && loading} onClick={confirm}>Looks right</Button>
         </div>
       </div>
     </div>

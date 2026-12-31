@@ -13,9 +13,14 @@ export interface Route { path: Path; state: NavState }
 const PATHS: Path[] = ["/", "/wardrobe", "/add", "/account", "/kit"];
 const listeners = new Set<() => void>();
 
-function read(): Route {
+/** The place the address names. */
+export function currentPath(): Path {
   const at = location.pathname.replace(/(.)\/+$/, "$1") as Path;
-  return { path: PATHS.includes(at) ? at : "/", state: (history.state as NavState | null) ?? {} };
+  return PATHS.includes(at) ? at : "/";
+}
+
+function read(): Route {
+  return { path: currentPath(), state: (history.state as NavState | null) ?? {} };
 }
 
 let route: Route | null = null;

@@ -200,15 +200,15 @@ describe("the press", () => {
     return { el, animate };
   };
 
-  it("dips to 0.97 in 90 ms with a light", async () => {
+  it("dips to 0.97 in 90 ms, adding nothing to the button", async () => {
     const { el, animate } = await press(false);
     expect(animate).toHaveBeenCalledWith([{ scale: "1" }, { scale: "0.97" }], expect.objectContaining({ duration: 90 }));
-    expect(el.querySelector(".press-light")).not.toBeNull();
+    expect(el.childElementCount).toBe(0);
   });
 
   it("is still under reduced motion", async () => {
     const { el, animate } = await press(true);
     expect(animate).not.toHaveBeenCalled();
-    expect(el.querySelector(".press-light")).toBeNull();
+    expect(el.childElementCount).toBe(0);
   });
 });

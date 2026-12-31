@@ -1,10 +1,11 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { store, useStore } from "../../data/store";
 import type { StyleId } from "../../shared/api";
 import type { Occasion } from "../../shared/types";
 import { Button } from "../../ui/Button";
 import { GetAppSection } from "../../ui/GetApp";
-import { Switch } from "../../ui/Field";
+import { Icon, type IconName } from "../../ui/icons";
+import { Row, Rows } from "../../ui/Row";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { storedPhotos } from "../capture/drafts";
@@ -13,22 +14,47 @@ import { Legal, type LegalDoc } from "./Legal";
 import { STYLES } from "./styles";
 import { WeatherPlace } from "./WeatherPlace";
 
-const THEMES = [{ value: "auto", label: "Auto" }, { value: "dusk", label: "Dusk" }, { value: "linen", label: "Linen" }] as const;
-const OCCASIONS: Record<Occasion, string> = {
-  everyday: "Everyday", work: "Work", dinner: "Dinner", event: "An event", travel: "Travel",
-};
+// Stored as dusk and linen; read as Dark and Light.
+const THEMES = [{ value: "auto", label: "Auto" }, { value: "dusk", label: "Dark" }, { value: "linen", label: "Light" }] as const;
+const STYLE_CHOICES = STYLES.map((s) => ({ value: s.id, label: s.name, hint: s.text }));
+const OCCASIONS: { value: Occasion; label: string }[] = [
+  { value: "everyday", label: "Everyday" },
+  { value: "work", label: "Work" },
+  { value: "dinner", label: "Dinner" },
+  { value: "event", label: "An event" },
+  { value: "travel", label: "Travel" },
+];
 
-function Pick({ label, value, onChange, children }: { label: string; value: string; onChange(v: string): void; children: ReactNode }) {
-  const id = useId();
+/** A row that shows its value and opens the choices. */
+function Pick<T extends string>({ icon, label, value, options, onChange }: {
+  icon: IconName;
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; hint?: string }[];
+  onChange(value: T): void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="acct-pick">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
-    </div>
+    <>
+      <Row icon={icon} label={label} value={options.find((o) => o.value === value)?.label} aria-haspopup="dialog" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title={label}>
+        <div className="rows">
+          {options.map((o) => (
+            <Row key={o.value} label={o.label} hint={o.hint} chevron={false} aria-pressed={o.value === value}
+              data-autofocus={o.value === value || undefined}
+              value={o.value === value ? <Icon name="check" /> : undefined}
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }} />
+          ))}
+        </div>
+      </Sheet>
+    </>
   );
 }
 
-function SignOut() {
+function LogOut() {
   const pending = useStore((s) => s.pending);
   const unsent = useStore((s) => s.uploads).filter((u) => u.state !== "sent" && u.state !== "duplicate").length;
   const [asking, setAsking] = useState(false);
@@ -53,17 +79,20 @@ function SignOut() {
 
   return (
     <>
-      <Button busy={busy} onClick={() => void ask()}>Sign out</Button>
-      <Sheet open={asking} onClose={() => setAsking(false)} title="Sign out now?">
+      <Row icon="logout" label="Log out" busy={busy} chevron onClick={() => void ask()} />
+      <Sheet open={asking} onClose={() => setAsking(false)} title="Log out now?">
         <div className="acct-stack">
-          <p>Not sent yet: {lost}. Signing out now loses them.</p>
-          <Button variant="primary" data-autofocus onClick={() => setAsking(false)}>Stay signed in</Button>
-          <Button variant="danger" busy={busy} onClick={leave}>Sign out anyway</Button>
+          <p>Not sent yet: {lost}. Logging out now loses them.</p>
+          <Button variant="primary" data-autofocus onClick={() => setAsking(false)}>Stay logged in</Button>
+          <Button variant="danger" busy={busy} onClick={leave}>Log out anyway</Button>
         </div>
       </Sheet>
     </>
   );
 }
+
+/** iPhones cannot vibrate from a web page, and a computer that says it can has nothing to shake. */
+const canVibrate = () => typeof navigator.vibrate === "function" && !(typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches);
 
 export function Settings() {
   const me = useStore((s) => s.me);
@@ -75,34 +104,33 @@ export function Settings() {
   return (
     <div className="screen screen--narrow settings">
       <header className="screen__head">
-        <h1 className="display">Account</h1>
-        <p className="secondary count">{pieces.toLocaleString("en-GB")} of {me.limits.garments.toLocaleString("en-GB")} pieces</p>
+        <h1 className="screen-title">Account</h1>
+        <p className="meta count">{pieces.toLocaleString("en-GB")} of {me.limits.garments.toLocaleString("en-GB")} pieces</p>
       </header>
 
-      <section aria-labelledby="outfits">
-        <h2 id="outfits" className="title">Outfits</h2>
-        <Pick label="Style" value={me.style ?? "old-money"} onChange={(v) => void store.setStyle(v as StyleId)}>
-          {STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Pick>
-        <Pick label="Usual occasion" value={settings.occasion} onChange={(v) => set({ occasion: v as Occasion })}>
-          {Object.entries(OCCASIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Pick>
-      </section>
+      <Rows title="Outfits">
+        <Pick<StyleId> icon="today" label="Style" value={me.style ?? "old-money"} options={STYLE_CHOICES} onChange={(v) => void store.setStyle(v)} />
+        <Pick icon="calendar" label="Usual occasion" value={settings.occasion} options={OCCASIONS} onChange={(occasion) => set({ occasion })} />
+      </Rows>
 
       <WeatherPlace />
 
-      <section aria-labelledby="look">
-        <h2 id="look" className="title">Look and feel</h2>
-        <Segmented label="Theme" options={THEMES} value={settings.theme} onChange={(theme) => set({ theme })} />
-        <Switch label="Sounds" checked={settings.sounds} onChange={(sounds) => set({ sounds })} />
-        <Switch label="Haptics" hint="Not on iPhone" checked={settings.haptics} onChange={(haptics) => set({ haptics })} />
-      </section>
+      <Rows title="Appearance and sound">
+        <div className="settings__theme">
+          <Segmented label="Theme" options={THEMES} value={settings.theme} onChange={(theme) => set({ theme })} />
+        </div>
+        <Row icon={settings.sounds ? "soundOn" : "soundOff"} label="Sounds" checked={settings.sounds} onChange={(sounds) => set({ sounds })} />
+        {canVibrate() && <Row icon="vibrate" label="Haptics" checked={settings.haptics} onChange={(haptics) => set({ haptics })} />}
+      </Rows>
 
       <GetAppSection />
 
       <Data onLegal={setDoc} />
-      <SignOut />
-      <DeleteAccount />
+
+      <section className="rows settings__leave" aria-label="Log out or delete">
+        <LogOut />
+        <DeleteAccount />
+      </section>
       <Legal doc={doc} onClose={() => setDoc(null)} />
     </div>
   );

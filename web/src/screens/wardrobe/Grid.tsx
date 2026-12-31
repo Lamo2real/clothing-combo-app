@@ -4,16 +4,17 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type K
 import { store } from "../../data/store";
 import type { Garment } from "../../shared/types";
 import { Icon } from "../../ui/icons";
+import { Ring } from "../../ui/press";
 import { Thumb } from "../../ui/Thumb";
-import { stateWord } from "./model";
+import { needsAttention, stateWord } from "./model";
 
-/** Under each 4:5 picture: one line of name and the space to the next row. Matches wardrobe.css. */
-export const CAPTION = 52;
-const GAP = 12;
+/** Edge to edge: a hairline between 3:4 pictures, no words under them. */
+const GAP = 1;
 const OVERSCAN = 3;
 
 export function columnsFor(width: number): number {
-  return width < 600 ? 2 : Math.min(6, Math.floor((width + GAP) / (180 + GAP)));
+  if (width < 600) return 3;
+  return width < 800 ? 4 : Math.min(8, Math.max(5, Math.floor(width / 180)));
 }
 
 /** The rows to draw: those on screen plus a few either side. */
@@ -42,6 +43,7 @@ const Tile = memo(function Tile({ garment: g, index, tabStop, chosen, media, onO
       className="wd-tile"
       data-press=""
       data-index={index}
+      title={g.name}
       tabIndex={tabStop ? 0 : -1}
       aria-pressed={chosen}
       onClick={() => onOpen(g.id)}
@@ -49,12 +51,16 @@ const Tile = memo(function Tile({ garment: g, index, tabStop, chosen, media, onO
     >
       <span className={g.unavailable ? "wd-tile__picture wd-tile__picture--away" : "wd-tile__picture"}>
         <Thumb src={g.images?.thumb ?? g.images?.front} alt={g.images ? "" : "No picture yet"} retryKey={media} onError={() => void store.renewImages()} />
-        {word && <span className={g.status === "failed" ? "wd-tile__word wd-tile__word--bad" : "wd-tile__word"}>{word}</span>}
-        {g.favourite && <span className="wd-tile__heart"><Icon name="heart" size={18} filled /></span>}
-        {chosen !== undefined && <span className="wd-tile__check">{chosen && <Icon name="check" size={18} />}</span>}
       </span>
-      <span className="wd-tile__name">{g.name}</span>
-      {g.favourite && <span className="visually-hidden">, favourite</span>}
+      <span className="visually-hidden">{g.name}{word ? `, ${word}` : ""}{g.favourite ? ", favourite" : ""}</span>
+      {/* Corner marks: the words above say the same to a screen reader. */}
+      <span className="wd-tile__marks" aria-hidden="true">
+        {(g.status === "queued" || g.status === "processing") && <span className="wd-tile__mark"><Ring /></span>}
+        {needsAttention(g) && <span className={g.status === "failed" ? "wd-tile__mark wd-tile__mark--bad" : "wd-tile__mark"}><Icon name="alert" size={16} /></span>}
+        {g.unavailable && <span className="wd-tile__mark"><Icon name="wash" size={16} /></span>}
+        {g.favourite && <span className="wd-tile__mark"><Icon name="heart" size={16} filled /></span>}
+      </span>
+      {chosen !== undefined && <span className="wd-tile__check" aria-hidden="true">{chosen && <Icon name="check" size={16} />}</span>}
     </button>
   );
 });
@@ -66,14 +72,14 @@ export function Grid({ garments, chosen, media, onOpen }: {
   onOpen(id: string): void;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  const [size, setSize] = useState({ width: 358, height: 800 });
+  const [size, setSize] = useState({ width: 390, height: 800 });
   const [range, setRange] = useState<[number, number]>([0, 6]);
   const [active, setActive] = useState(0);
   const wanted = useRef<number | null>(null);
 
   const columns = columnsFor(size.width);
   const column = (size.width - GAP * (columns - 1)) / columns;
-  const rowHeight = Math.round(column * 1.25) + CAPTION;
+  const rowHeight = (column * 4) / 3 + GAP;
   const rows = Math.ceil(garments.length / columns);
   const current = Math.min(active, Math.max(0, garments.length - 1));
 
@@ -142,7 +148,7 @@ export function Grid({ garments, chosen, media, onOpen }: {
       ref={list}
       className="wd-grid"
       aria-label="Your clothes. Use the arrow keys to move between them."
-      style={{ height: rows * rowHeight }}
+      style={{ height: rows ? rows * rowHeight - GAP : 0 }}
       onKeyDown={keys}
     >
       {drawn.flatMap((row) =>
@@ -154,7 +160,7 @@ export function Grid({ garments, chosen, media, onOpen }: {
               aria-setsize={garments.length}
               aria-posinset={index + 1}
               className="wd-grid__cell"
-              style={{ width: column, height: rowHeight, transform: `translate(${i * (column + GAP)}px, ${row * rowHeight}px)` }}
+              style={{ width: column, height: rowHeight - GAP, transform: `translate(${i * (column + GAP)}px, ${row * rowHeight}px)` }}
             >
               <Tile
                 garment={g}

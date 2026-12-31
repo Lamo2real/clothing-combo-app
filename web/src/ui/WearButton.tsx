@@ -52,8 +52,3 @@ export function WearButton({ wearing, onClick, failed, label = "Wear today", don
     </button>
   );
 }
-
-/** Warm light behind the mannequin, once per change of `play`: the sun catching him. */
-export function SunGlow({ play }: { play: number }) {
-  return play > 0 ? <span key={play} className="sun-glow" aria-hidden="true" /> : null;
-}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "./Button";
+import { Icon } from "./icons";
 import { spring } from "./motion";
 import { dismiss, toasts, type ToastData } from "./toast";
 
@@ -24,6 +25,7 @@ function Toast({ data }: { data: ToastData }) {
   return (
     <div ref={ref} className="toast" data-error={data.error || undefined} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      {data.error && <Icon name="alert" size={20} />}
       <p>{data.message}</p>
       {data.action && (
         <Button variant="quiet" onClick={() => { data.action!.run(); dismiss(data.id); }}>{data.action.label}</Button>

@@ -5,15 +5,15 @@ test("signs out, and back in", async ({ page }) => {
   await goTo(page, "Account");
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
   await accessible(page);
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Dressed for the day." })).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("heading", { name: "Wardrobe", level: 1 })).toBeVisible();
   await accessible(page);
   await page.getByRole("button", { name: "Create account" }).click();
   await accessible(page);
   await page.getByRole("button", { name: "I have an account" }).click();
   await page.getByLabel("Email").fill("someone@example.com");
   await page.getByLabel("Password", { exact: true }).fill("Demo-pass-123");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await goTo(page, "Wardrobe");
   await expect(page.getByText("63 pieces")).toBeVisible();
 });
@@ -32,5 +32,5 @@ test("deletes the account after the password is given again", async ({ page }) =
   await expect(sheet.getByRole("alert")).toHaveText("That password is not right.");
   await sheet.getByLabel("Your password").fill("Demo-pass-123");
   await sheet.getByRole("button", { name: "Delete my account" }).click();
-  await expect(page.getByRole("heading", { name: "Dressed for the day." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wardrobe", level: 1 })).toBeVisible();
 });

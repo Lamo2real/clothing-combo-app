@@ -206,7 +206,8 @@ export function createStore(env: Env) {
     await Promise.all(ids.map((id) => db.del("ops", id)));
   }
 
-  async function push(...changes: box.Op[]): Promise<void> {
+  /** False when this device could not write the change down; the notice has then said so. */
+  async function push(...changes: box.Op[]): Promise<boolean> {
     const put = new Map<string, box.Queued>();
     for (const op of changes) {
       const next = box.enqueue(ops, op, env.now(), busy);
@@ -214,6 +215,7 @@ export function createStore(env: Env) {
       for (const queued of next.put) put.set(queued.id, queued);
     }
     allChanged();
+    let stored = true;
     try {
       // Issued together, so a sign-out cannot slip in between.
       await Promise.all([...put.values()].map((queued) => (unsaved.add(queued.id), saveOp(queued))));
@@ -221,8 +223,10 @@ export function createStore(env: Env) {
       // The change stays in memory and is still sent.
       console.error("A change could not be stored.", e);
       notice("This device could not store that change. Keep the app open until it has been sent.");
+      stored = false;
     }
     void flush();
+    return stored;
   }
   async function saveOp(op: box.Queued): Promise<void> {
     await db.put("ops", op.id, op);
@@ -773,7 +777,7 @@ export function createStore(env: Env) {
     return Object.assign(undo, { hold });
   }
 
-  function updateGarments(ids: string[], patch: box.Change): Promise<void> {
+  function updateGarments(ids: string[], patch: box.Change): Promise<boolean> {
     const byId = new Map(state.garments.map((g) => [g.id, g]));
     const changes = ids.flatMap((id): box.Op[] => {
       const current = byId.get(id);
@@ -781,7 +785,7 @@ export function createStore(env: Env) {
       const base = Object.fromEntries(Object.keys(patch).map((k) => [k, current[k as keyof Garment]])) as box.Change;
       return [{ kind: "patch", target: id, patch, base }];
     });
-    return changes.length ? push(...changes) : Promise.resolve();
+    return changes.length ? push(...changes) : Promise.resolve(true);
   }
 
   const patchSettings = (change: box.MeChange) => push({ kind: "me", target: "me", change });
@@ -878,7 +882,7 @@ export function createStore(env: Env) {
       const record = await (await uploads()).remove(id);
       if (!record || record.state === "sent" || record.state === "duplicate") return;
       // New photos for an existing item never take the item with them: the server goes back to the old ones.
-      if (record.replace) return push({ kind: "unupload", target: id });
+      if (record.replace) return void (await push({ kind: "unupload", target: id }));
       // The server may hold an empty item even if this phone has not seen it yet; left there, the same photo could
       // never be added again. A delete of something it never got is answered 404 and ignored.
       if (record.asked || server.garments.get(id)?.status === "queued") {

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { BODY } from "../../src/scene/body";
 import { FOV, poseFor, viewWindow } from "../../src/scene/frame";
 
-const SIZES = [[360, 640], [360, 800], [390, 844], [430, 932], [768, 1024], [1440, 900]] as const;
+const SIZES = [[320, 568], [375, 548], [360, 640], [360, 800], [390, 844], [430, 932], [768, 1024], [1440, 900]] as const;
 /** From the middle of the mannequin to the outside of a hand, in metres. */
 const HALF = 0.36;
 
@@ -11,11 +11,8 @@ interface Box { left: number; top: number; right: number; bottom: number }
 
 /** Where the scene's own camera puts the whole figure, on the page. */
 async function figure(page: Page): Promise<Box> {
-  const { left, top, width, height, inset } = await page.locator(".stage").evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return { left: r.left, top: r.top, width: r.width, height: r.height, inset: Number((el as HTMLElement).dataset.inset) };
-  });
-  const view = viewWindow(width, height, inset);
+  const { x: left, y: top, width, height } = (await page.locator(".stage").boundingBox())!;
+  const view = viewWindow(width, height, 0);
   const pose = poseFor("full", view.aspect);
   const scale = view.fullHeight / (2 * pose.distance * Math.tan((FOV * Math.PI) / 360));
   const y = (metres: number) => top + view.fullHeight / 2 - (metres - pose.y) * scale;
@@ -39,20 +36,14 @@ for (const [width, height] of SIZES) {
       await page.goto("/");
       await expect(page.locator(".stage--live")).toBeVisible({ timeout: 20_000 });
       for (const side of ["front", "back"]) {
-        if (side === "back") {
-          // A phone held upright keeps the turn buttons with the details: open, turn, close.
-          const handle = page.getByRole("button", { name: "Details" });
-          if (await handle.isVisible()) await handle.click();
-          await page.getByRole("button", { name: "Turn around" }).click();
-          if (await handle.isVisible()) await handle.click();
-        }
-        // The sheet is measured and the camera settles just after the first draw.
+        if (side === "back") await page.getByRole("button", { name: "Turn around" }).click();
+        // The camera settles just after the first draw.
         await page.waitForTimeout(600);
         const box = await figure(page);
         expect(await covering(page, box), side).toEqual([]);
-        // The shoes stand above the sheet, and each control keeps a full target.
+        // The shoes stand above the controls, and each control keeps a full target.
         if (width < 900) expect(box.bottom).toBeLessThan((await page.locator(".today__panel").boundingBox())!.y);
-        for (const control of await page.locator(".conditions, .today__handle:visible, .stage__controls button:visible").all()) {
+        for (const control of await page.locator(".conditions, .today__panel button:visible, .stage__turn").all()) {
           const at = (await control.boundingBox())!;
           expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
         }

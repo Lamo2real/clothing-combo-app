@@ -1,16 +1,15 @@
-// One press system for every button and link. The press dips on pointer down and springs back, with a soft light from
-// the exact tap point; usePressState + PressLabel show idle, busy, done and error. Decoration only: it never delays a
-// handler and moves transform (scale, translate) and opacity alone. Reduced motion stills it (and press.css).
+// One press system for every button and link. The press dips on pointer down and springs back (press.css adds a flat
+// tint); usePressState + PressLabel show idle, busy, done and error. Decoration only: it never delays a handler and
+// moves transform (scale, translate) alone. Reduced motion stills it (and press.css).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { failed, haptic, successSound } from "./feedback";
-import { reducedMotion } from "./motion";
+import { reducedMotion } from "./reduced";
 
 export const PRESS_IN_MS = 90;
 export const PRESS_OUT_MS = 240;
 export const PRESS_SCALE = 0.97;
 export const PRESS_DONE_MS = 1600;
 export const PRESS_ERROR_MS = 900;
-const LIGHT_MS = 420;
 const EASE_OUT = "cubic-bezier(.2,.7,.2,1)";
 const EASE_SPRING = "cubic-bezier(.3,1.4,.5,1)";
 
@@ -25,40 +24,13 @@ function animate(el: Element, frames: Keyframe[], options: KeyframeAnimationOpti
   }
 }
 
-/** One soft light in the element's own ink, from the tap point or the centre, clipped to its shape. */
-function light(el: HTMLElement, x?: number, y?: number): HTMLElement | null {
-  // A static element cannot hold the light inside itself.
-  if (getComputedStyle(el).position === "static") return null;
-  el.querySelector(":scope > .press-light")?.remove();
-  const box = el.getBoundingClientRect();
-  const px = x === undefined ? box.width / 2 : x - box.left;
-  const py = y === undefined ? box.height / 2 : y - box.top;
-  const reach = Math.hypot(Math.max(px, box.width - px), Math.max(py, box.height - py));
-  const clip = document.createElement("span");
-  clip.className = "press-light";
-  clip.setAttribute("aria-hidden", "true");
-  const spot = document.createElement("span");
-  spot.className = "press-light__spot";
-  spot.style.left = `${px - reach}px`;
-  spot.style.top = `${py - reach}px`;
-  spot.style.width = spot.style.height = `${reach * 2}px`;
-  clip.appendChild(spot);
-  el.appendChild(clip);
-  const spread = animate(spot, [{ transform: "scale(0.12)", opacity: 0.18 }, { transform: "scale(1)", opacity: 0 }],
-    { duration: LIGHT_MS, easing: EASE_OUT, fill: "forwards" });
-  const gone = () => clip.remove();
-  if (spread) spread.onfinish = gone;
-  else setTimeout(gone, LIGHT_MS);
-  return clip;
-}
-
 function pressable(target: EventTarget | null): HTMLElement | null {
   const el = target instanceof Element ? target.closest<HTMLElement>(PRESSABLE) : null;
   // Drag handles (data-sound="off" without data-press) are not buttons to dip.
   return el && !el.matches(":disabled, [aria-disabled='true'], [data-sound='off']:not([data-press])") ? el : null;
 }
 
-interface Held { el: HTMLElement; down: Animation | null; at: number; light: HTMLElement | null }
+interface Held { el: HTMLElement; down: Animation | null; at: number }
 
 /** One delegated listener for every press, by pointer or keyboard. Returns the way to take it off. */
 export function installPress(root: Document = document): () => void {
@@ -68,8 +40,6 @@ export function installPress(root: Document = document): () => void {
     const h = held.get(key);
     if (!h) return;
     held.delete(key);
-    // A press that became a scroll or a drag was no tap: its light goes at once.
-    if (cancelled) h.light?.remove();
     // A tap quicker than the dip still shows the whole dip first.
     const delay = cancelled ? 0 : Math.max(0, PRESS_IN_MS - (Date.now() - h.at));
     const up = animate(h.el, [{ scale: String(PRESS_SCALE) }, { scale: "1" }],
@@ -81,18 +51,17 @@ export function installPress(root: Document = document): () => void {
     };
   };
 
-  const press = (key: number | "key", el: HTMLElement, x?: number, y?: number) => {
+  const press = (key: number | "key", el: HTMLElement) => {
     release(key, true);
     if (reducedMotion()) return;
-    const clip = light(el, x, y);
     const down = animate(el, [{ scale: "1" }, { scale: String(PRESS_SCALE) }],
       { duration: PRESS_IN_MS, easing: EASE_OUT, fill: "forwards" });
-    held.set(key, { el, down, at: Date.now(), light: clip });
+    held.set(key, { el, down, at: Date.now() });
   };
 
   const down = (e: PointerEvent) => {
     const el = e.button ? null : pressable(e.target);
-    if (el) press(e.pointerId ?? 0, el, e.clientX, e.clientY);
+    if (el) press(e.pointerId ?? 0, el);
   };
   const up = (e: PointerEvent) => release(e.pointerId ?? 0, false);
   const cancel = (e: PointerEvent) => release(e.pointerId ?? 0, true);
