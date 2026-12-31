@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Deliberately empty. The window shows the remote web app, which gets no access to anything on the computer. Links, window size and updates are handled by the app itself and need no permission here.",
+  "windows": ["main"],
+  "permissions": []
+}

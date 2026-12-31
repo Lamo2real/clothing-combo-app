@@ -1,0 +1,57 @@
+/* The press kit (ui/press.tsx). The dip and the light run from press.tsx (element.animate), so no control's own
+   transition is replaced. Here: the light's shape, the busy ring, the done tick and the error nudge. */
+
+/* The light stays inside the button. Specificity 0: a button that is absolute or fixed stays so. */
+:where(button, [data-press]) { position: relative; -webkit-tap-highlight-color: transparent; }
+
+.press-light {
+  position: absolute !important; inset: 0 !important; display: block !important; width: auto !important; margin: 0 !important;
+  padding: 0 !important; overflow: hidden; isolation: isolate; border-radius: inherit; pointer-events: none;
+}
+.press-light__spot {
+  position: absolute !important; display: block !important; margin: 0 !important; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, currentColor 40%, transparent);
+}
+
+/* All wordings share one cell, so the button is as wide as its widest from the start. */
+.press-label { display: inline-grid; justify-items: center; align-items: center; gap: inherit; min-width: 0; }
+.press-label__now, .press-label[data-busy]::before, .press-label[data-done]::after { grid-area: 1 / 1; }
+.press-label__now { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.press-label__under { display: inline-flex; align-items: center; gap: var(--space-2); opacity: 0; }
+.press-label__over { position: absolute; inset: 0; display: grid; place-items: center; }
+.press-label[data-busy]::before, .press-label[data-done]::after {
+  height: 0; overflow: hidden; visibility: hidden;
+  /* The ring's or the tick's room. */
+  padding-inline-start: 28px;
+}
+.press-label[data-busy]::before { content: attr(data-busy); }
+.press-label[data-done]::after { content: attr(data-done); }
+
+/* A ring beside words that must not move. */
+.press-beside { position: absolute; right: 100%; margin-right: var(--space-2); display: grid; }
+
+.press-spinner {
+  flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1.5px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; animation: press-turn 800ms linear infinite;
+}
+@keyframes press-turn { to { transform: rotate(1turn); } }
+.press-tick {
+  flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.press-tick path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.press-tick--draw path { animation: press-draw 320ms cubic-bezier(0.2, 0.7, 0.2, 1) 80ms backwards; }
+@keyframes press-draw { from { stroke-dashoffset: 1; } }
+
+[data-press-state="error"] { animation: press-nudge 380ms ease-in-out; }
+@keyframes press-nudge {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press-spinner, .press-tick--draw path, [data-press-state="error"] { animation: none; }
+}
+@media (forced-colors: active) {
+  .press-light { display: none; }
+}

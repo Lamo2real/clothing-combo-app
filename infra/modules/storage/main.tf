@@ -63,7 +63,7 @@ resource "aws_s3_bucket_policy" "this" {
   depends_on = [aws_s3_bucket_public_access_block.this]
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid       = "CloudFrontOnly"
         Effect    = "Allow"
@@ -80,7 +80,18 @@ resource "aws_s3_bucket_policy" "this" {
         Resource  = [aws_s3_bucket.this[each.key].arn, "${aws_s3_bucket.this[each.key].arn}/*"]
         Condition = { Bool = { "aws:SecureTransport" = "false" } }
       },
-    ]
+      ], [
+      # Lets S3 answer 404, not 403, for a file the web bucket does not have (a missing installer). Nothing can list
+      # the bucket through CloudFront: "/" is rewritten to index.html and query strings are not passed on.
+      for s in [{
+        Sid       = "CloudFrontSaysNotFound"
+        Effect    = "Allow"
+        Principal = { Service = "cloudfront.amazonaws.com" }
+        Action    = "s3:ListBucket"
+        Resource  = aws_s3_bucket.this[each.key].arn
+        Condition = { StringEquals = { "AWS:SourceArn" = var.distribution_arn } }
+      }] : s if each.key == "web"
+    ])
   })
 }
 

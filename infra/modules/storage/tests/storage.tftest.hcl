@@ -49,6 +49,13 @@ run "private_buckets" {
   }
 
   assert {
+    condition = [
+      for s in jsondecode(aws_s3_bucket_policy.this["web"].policy).Statement : s.Action if s.Effect == "Allow"
+    ] == ["s3:GetObject", "s3:ListBucket"]
+    error_message = "A missing web file answers 404; only the web bucket grants that."
+  }
+
+  assert {
     condition = alltrue([
       for p in aws_s3_bucket_policy.this : alltrue([
         for s in jsondecode(p.policy).Statement :

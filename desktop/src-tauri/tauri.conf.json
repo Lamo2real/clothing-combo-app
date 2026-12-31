@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Wardrobe",
+  "version": "1.0.0",
+  "identifier": "app.wardrobe.desktop",
+  "build": {},
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "nsis"],
+    "publisher": "Wardrobe",
+    "category": "Lifestyle",
+    "shortDescription": "Today's outfit from your own clothes",
+    "longDescription": "Wardrobe in its own window: today's outfit, chosen from your own clothes.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "macOS": { "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false }
+    }
+  }
+}

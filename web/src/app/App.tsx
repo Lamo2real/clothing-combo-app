@@ -21,12 +21,13 @@ const SCREENS = Object.fromEntries(Object.entries(LOADERS).map(([path, load]) =>
 // Drawn on demand, so its code is not part of the first download.
 const Toaster = lazy(() => import("../ui/Toaster").then((m) => ({ default: m.Toaster })));
 
+// The bar at the bottom of a phone (icons only) and the rail on a computer (with words) hold the same four places.
 const TABS: Tab[] = [
   { href: "/", label: "Today", icon: "today" },
   { href: "/wardrobe", label: "Wardrobe", icon: "wardrobe" },
   { href: "/add", label: "Add", icon: "add" },
+  { href: "/account", label: "Account", icon: "account" },
 ];
-const RAIL: Tab[] = [...TABS, { href: "/account", label: "Account", icon: "account" }];
 
 class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
@@ -80,7 +81,7 @@ export function App() {
   // The other screens are fetched once the first one is up, so changing tabs never waits.
   useEffect(() => {
     if (!ready) return;
-    const warm = () => void Promise.all([LOADERS["/"](), LOADERS["/wardrobe"](), LOADERS["/add"]()]).catch(() => undefined);
+    const warm = () => void Promise.all([LOADERS["/"](), LOADERS["/wardrobe"](), LOADERS["/add"](), LOADERS["/account"]()]).catch(() => undefined);
     const timer = setTimeout(warm, 1500);
     return () => clearTimeout(timer);
   }, [ready]);
@@ -94,7 +95,7 @@ export function App() {
     if (mustOnboard && route.path !== "/account") navigate("/account", {}, true);
   }, [mustOnboard, route.path]);
   useEffect(() => {
-    const name = RAIL.find((t) => t.href === path)?.label;
+    const name = TABS.find((t) => t.href === path)?.label;
     document.title = name ? `${name} · Wardrobe` : "Wardrobe";
     // Screen readers start at the new screen.
     if (shown.current !== path) main.current?.focus({ preventScroll: true });
@@ -107,11 +108,8 @@ export function App() {
 
   return (
     <div className={bare ? "shell shell--bare" : "shell"}>
-      {!bare && <div className="shell__rail"><TabBar tabs={RAIL} current={path} vertical onSelect={go} /></div>}
+      {!bare && <div className="shell__rail"><TabBar tabs={TABS} current={path} vertical onSelect={go} /></div>}
       <main ref={main} className="shell__main" tabIndex={-1}>
-        {!bare && path !== "/account" && (
-          <IconButton icon="account" label="Account" className="shell__account" onClick={() => go("/account")} />
-        )}
         <Boundary key={path}>
           <Suspense fallback={<Waiting />}>
             <div className="shell__screen"><Screen /></div>

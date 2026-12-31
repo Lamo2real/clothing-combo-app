@@ -39,14 +39,20 @@ for (const [width, height] of SIZES) {
       await page.goto("/");
       await expect(page.locator(".stage--live")).toBeVisible({ timeout: 20_000 });
       for (const side of ["front", "back"]) {
-        if (side === "back") await page.getByRole("button", { name: "Turn around" }).click();
+        if (side === "back") {
+          // A phone held upright keeps the turn buttons with the details: open, turn, close.
+          const handle = page.getByRole("button", { name: "Details" });
+          if (await handle.isVisible()) await handle.click();
+          await page.getByRole("button", { name: "Turn around" }).click();
+          if (await handle.isVisible()) await handle.click();
+        }
         // The sheet is measured and the camera settles just after the first draw.
         await page.waitForTimeout(600);
         const box = await figure(page);
         expect(await covering(page, box), side).toEqual([]);
         // The shoes stand above the sheet, and each control keeps a full target.
         if (width < 900) expect(box.bottom).toBeLessThan((await page.locator(".today__panel").boundingBox())!.y);
-        for (const control of await page.locator(".conditions, .stage__controls button").all()) {
+        for (const control of await page.locator(".conditions, .today__handle:visible, .stage__controls button:visible").all()) {
           const at = (await control.boundingBox())!;
           expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
         }

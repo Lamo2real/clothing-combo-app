@@ -4,10 +4,11 @@ import { App } from "./app/App";
 import { connect } from "./data/env";
 import { store } from "./data/store";
 import { installTapSound } from "./ui/feedback";
-import { installPress } from "./ui/motion";
+import { installPress } from "./ui/press";
 import { applyTheme, storedTheme } from "./ui/theme";
 import "./ui/tokens.css";
 import "./ui/ui.css";
+import "./ui/press.css";
 import "./app/app.css";
 
 applyTheme(storedTheme());

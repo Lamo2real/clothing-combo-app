@@ -71,7 +71,8 @@ test("reopens offline", async ({ page, context }) => {
   await goTo(page, "Today");
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator(".pieces__chip").first()).toBeVisible();
+  await expect(page.locator(".pieces__chip").first()).toBeAttached();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeVisible();
   await goTo(page, "Wardrobe");
   await expect(page.locator(".wd-tile").first()).toBeVisible();
   await context.setOffline(false);

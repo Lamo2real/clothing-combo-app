@@ -153,3 +153,51 @@ owner's approval: until then the font tokens use system faces, and nothing loads
 11. **Tabs** share sign-in state: a different user in one tab stops sync and uploads in the others and clears their data.
 12. **Caps**: sign-up closes at 20 confirmed accounts a day and takes at most 30 attempts a day. Accounts already waiting
     for their code can still confirm, so a day can exceed 20.
+13. **The phone view.** Below 900 px one bar lies along the bottom with Today, Wardrobe, Add and Account: icons only, each
+    named for screen readers and as a tooltip, targets at least 48 px, clear of the safe area. The current place has a pill, a
+    line and a heavier icon, so colour is not needed. The rail on a computer has the same four, with words. On a phone or
+    tablet held upright, Today opens with the sheet closed: the figure, one line of weather and occasion, Back, the main
+    action and Next. `Details`, a swipe up, opens the rest (name, marks, pieces, reason, laundry, turn buttons); it closes by
+    `Details`, a swipe down on its top row or Escape. Held sideways and on computers everything shows. This replaces the tab
+    bar and resting sheet in `visual-direction.md` section 3. Today places `GetAppOffer` (`ui/GetApp.tsx`) at the top of
+    the sheet, loaded on demand.
+
+## 8. Desktop app and getting it
+
+- `desktop/` is a thin Tauri v2 window for Mac (universal `.dmg`) and Windows (`.exe`) on the deployed web app, whose
+  address is baked in at build time. It bundles no web pages and gives the page no native access. It remembers size and
+  place, keeps navigation to the app's own origin and opens other web and mail links in the system browser. It sets
+  `window.__WARDROBE_DESKTOP__` and ends its user agent with `WardrobeDesktop/<version>`.
+- Self-update exists only when the build had an update key: a signed newer version is downloaded quietly and installed
+  when the app is closed.
+- `.github/workflows/desktop.yml` publishes `downloads/Wardrobe.dmg`, `downloads/Wardrobe-Setup.exe` and, after them,
+  `downloads/manifest.json`: `{version, files: {mac?: {path, size}, windows?: {path, size}}}`; with a key also
+  `downloads/latest.json` and `downloads/updates/<version>/`. The web upload never touches `downloads/`. CloudFront never
+  caches the two JSON files, follows the installers' five minutes, and answers 404 for a missing one.
+- The web app (`app/device.ts`, `app/install.ts`, `ui/GetApp.tsx`) offers a Mac or Windows computer its installer only
+  when the manifest lists it (paths under `/downloads/` only); else the browser's own install, else nothing. iPhone and
+  Android get the Home Screen steps. **Installed** means: a standalone or window-controls window, iOS standalone, the
+  desktop app, or remembered in `localStorage` `wardrobe-installed` (the browser said installed, or the person said "I
+  installed it" or "It's on my phone"; a download alone does not count; signing out keeps it). Once installed, the front
+  page never offers it again; Account still does. "Not now" hides the front-page offer for 30 days.
+
+## Button feedback
+
+Every button and link answers a press the same way (`ui/feedback.ts`, `ui/press.tsx`, `ui/press.css`). No control is
+wired by hand for the press or the tap.
+
+- **Sound** (Web Audio, no files, gain 0.7², 20 ms lead, each at most once in 60 ms; 2 ms rise to the peak, then decay).
+  Screen Tap for a press: sine 1200 Hz 0.035 s 0.5, plus noise through a 3000 Hz band-pass (Q 2) 0.012 s 0.3. Double
+  Buzz for a failure: square 150 Hz 0.3, at 0 for 0.08 s and at 0.11 s for 0.1 s. Disabled and `aria-disabled` controls
+  and refused forms buzz; busy controls and `data-sound="off"` are silent.
+- **One sound an action.** A failure within 100 ms takes the tap back; one failure reported twice buzzes once; a success
+  within 2 s of a heard click adds nothing.
+- The audio device is made while idle, never inside a tap, and resumed on a gesture. On iPhone the audio session is
+  `ambient`: music keeps playing and the silent switch is respected. The sounds and haptics switches apply. Vibration:
+  10 ms on success, `[14, 50, 14]` on failure.
+- **Press:** 0.97 on pointer down (90 ms), spring back (240 ms), a light in the control's own ink from the tap point.
+- **Results:** `<Button>`, `IconButton` and `WearButton` whose `onClick` returns a promise show busy (ring; taps ignored,
+  focus kept), then done (drawn tick, 1600 ms) only once it resolved, or error (nudge, 900 ms) when it rejects or answers
+  `false`. A handler that catches its own error must return `false`. The reason is shown by the caller, with
+  `toastError` for a toast. The button's width does not change.
+- Reduced motion stills the press, ring, tick and nudge.

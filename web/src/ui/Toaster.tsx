@@ -22,7 +22,7 @@ function Toast({ data }: { data: ToastData }) {
     };
   }, [held, data.id]);
   return (
-    <div ref={ref} className="toast" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
+    <div ref={ref} className="toast" data-error={data.error || undefined} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <p>{data.message}</p>
       {data.action && (

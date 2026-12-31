@@ -110,27 +110,3 @@ export function spring(el: HTMLElement, to: Values, options: { spring?: Spring; 
     frame ||= requestAnimationFrame(step);
   });
 }
-
-/** Every [data-press] control dips when held and springs back on release, by pointer or keyboard. */
-export function installPress(root: Document = document): () => void {
-  let held: HTMLElement | null = null;
-  const release = () => {
-    if (held) void spring(held, { scale: 1 });
-    held = null;
-  };
-  const press = (target: EventTarget | null) => {
-    const el = target instanceof Element ? target.closest<HTMLElement>("[data-press]") : null;
-    if (!el || el.matches(":disabled, [aria-disabled='true']")) return;
-    release();
-    held = el;
-    void spring(el, { scale: 0.97 }, { spring: springs.press });
-  };
-  const down = (e: PointerEvent) => e.button === 0 && press(e.target);
-  const key = (e: KeyboardEvent) => !e.repeat && (e.key === "Enter" || e.key === " ") && press(e.target);
-  const events: [string, EventListener][] = [
-    ["pointerdown", down as EventListener], ["pointerup", release], ["pointercancel", release], ["dragstart", release],
-    ["keydown", key as EventListener], ["keyup", release],
-  ];
-  for (const [name, fn] of events) root.addEventListener(name, fn, { passive: true });
-  return () => events.forEach(([name, fn]) => root.removeEventListener(name, fn));
-}

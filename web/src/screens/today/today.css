@@ -47,7 +47,10 @@
 }
 .today-form path { vector-effect: non-scaling-stroke; }
 
+/* Beside the stage the weather sits in its corner; on a phone held upright it is one line of the sheet (below). */
+.today__bar { display: contents; }
 .today__top { position: absolute; z-index: 3; top: calc(var(--space-2) + env(safe-area-inset-top)); left: var(--space-2); }
+.today__handle { display: none; }
 /* A small tile in the corner: the head is in the middle of this height, so a wide pill would touch it. */
 .conditions {
   display: grid; grid-template-columns: auto auto; place-content: center; align-items: center; column-gap: 4px;
@@ -156,15 +159,47 @@
   .pieces__chip { display: block; width: 48px; min-height: 0; }
   .pieces__chip .thumb { width: 48px; }
 }
-/* The account button floats in the panel's corner while there is no rail. */
-@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
-  .today__head, .today__empty, .around, .laundry { margin-right: 44px; }
+/* A phone or tablet held upright. First look: the figure, one line of weather, Back, the main action, Next. Everything
+   else is one tap on Details, or one swipe up, away. */
+@media (max-width: 899.98px) and (orientation: portrait), (max-width: 899.98px) and (min-height: 500.02px) {
+  .today__panel { gap: var(--space-2); padding-top: var(--space-2); max-height: calc(100% - var(--space-7)); overflow-y: auto; overscroll-behavior: contain; }
+  .today:not(.today--more) .today__panel { touch-action: none; }
+  .today__bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-3); touch-action: none; }
+  .today__top { position: static; min-width: 0; }
+  .conditions { display: flex; gap: 6px; min-height: var(--target); padding: 0 var(--space-2) 0 0; border: 0; background: none; color: var(--muted); font-size: 15px; }
+  .conditions__dot { display: inline; }
+  .conditions > .visually-hidden + .conditions__dot { display: none; }
+  .today__handle {
+    display: flex; align-items: center; gap: 6px; min-width: var(--target); min-height: var(--target); margin-left: auto;
+    padding: 0 0 0 var(--space-3); border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 500;
+  }
+  .today--more .today__handle .icon { transform: rotate(180deg); }
+  .today:not(.today--more):not(.today--empty) :is(.pieces, .today__why, .today__marks, .today__date, .laundry) { display: none; }
+  /* The name stays for screen readers, so the page always has its heading. */
+  .today:not(.today--more):not(.today--empty) .today__head {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .today:not(.today--more):not(.today--empty) .today__content { gap: 0; }
+  /* Turning is a drag on the figure; the three buttons for it come with the details. */
+  .today:not(.today--more):not(.today--empty) .stage__controls { display: none; }
+  /* A question waiting in the sheet shows as a dot by Details. */
+  .today:not(.today--more):has(.laundry) .today__handle::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .today--more :is(.pieces, .today__why, .today__head) { animation: fade var(--dur-base) var(--ease-out); }
+  .today__handle .icon { transition: transform var(--dur-fast) var(--ease-out); }
 }
 /* At the bottom a message would lie over Back, Wear today and Next. */
 @media (max-width: 899px) {
-  body:has(.today) .toaster { top: calc(var(--space-3) + var(--target) + var(--space-3) + env(safe-area-inset-top)); bottom: auto; }
+  body:has(.today) .toaster { top: calc(var(--space-3) + env(safe-area-inset-top)); bottom: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .stage__canvas, .flat { transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
 }
 .stage__note { position: absolute; top: calc(var(--target) + var(--space-5)); z-index: 1; left: var(--space-4); right: var(--space-4); text-align: center; }
+
+/* On a phone or tablet the offer of the app is one quiet line at the top of the sheet. */
+@media (max-width: 899.98px) {
+  .today__panel .getapp { align-items: center; }
+  .today__panel .getapp > .btn, .today__panel .getapp > .getapp__do > .btn { justify-content: flex-start; min-height: var(--target); padding: 0; border-color: transparent; background: none; color: var(--dusk); font-size: 15px; }
+}

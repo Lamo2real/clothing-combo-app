@@ -1,4 +1,5 @@
-// The segmented control and the tab bar: one indicator slides to whatever is chosen.
+// The segmented control, the phone's bar (icons only) and the desktop rail (icons and words): one indicator slides to
+// whatever is chosen.
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./icons";
 import { jump, spring } from "./motion";
@@ -81,9 +82,17 @@ export function TabBar({ tabs, current, vertical = false, onSelect }: {
           aria-hidden="true"
         />
         {tabs.map((t) => (
-          <a key={t.href} href={t.href} className="tabs__tab" aria-current={t.href === current ? "page" : undefined} onClick={open(t.href)}>
-            <Icon name={t.icon} />
-            <span>{t.label}</span>
+          <a
+            key={t.href}
+            href={t.href}
+            className="tabs__tab"
+            aria-current={t.href === current ? "page" : undefined}
+            aria-label={vertical ? undefined : t.label}
+            title={vertical ? undefined : t.label}
+            onClick={open(t.href)}
+          >
+            <Icon name={t.icon} size={vertical ? 24 : 28} />
+            {vertical && <span>{t.label}</span>}
           </a>
         ))}
       </div>

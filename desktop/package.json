@@ -1,0 +1,17 @@
+{
+  "name": "wardrobe-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Wardrobe desktop app (Tauri v2). Shows the deployed web app; bundles no web pages.",
+  "scripts": {
+    "tauri": "tauri",
+    "icons": "python3 scripts/make_icons.py",
+    "dev": "tauri dev"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

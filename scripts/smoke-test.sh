@@ -36,4 +36,6 @@ retry headers
 retry has_status "${url}/wardrobe" 200
 retry has_status "${url}/v1/me" 401
 retry has_status "${url}/img/nobody/none.webp" 403
+# A missing installer is missing: never the app's own page saved as a program.
+retry has_status "${url}/downloads/none.dmg" 404
 echo "Smoke test passed."

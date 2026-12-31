@@ -1,6 +1,6 @@
 import { expect, goTo, openToday, test } from "./helpers";
 
-test("a new version is announced only when there is one, and leaves the account button free", async ({ page }) => {
+test("a new version is announced only when there is one, and leaves the way to Account free", async ({ page }) => {
   await openToday(page);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const news = page.getByText("A new version is ready.");

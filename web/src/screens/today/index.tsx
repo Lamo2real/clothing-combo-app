@@ -1,5 +1,5 @@
 // Today: the outfit, on the mannequin and by name, with Back, Wear today and Next under the thumb.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import { navigate, useRoute } from "../../app/nav";
 import { store, useStore } from "../../data/store";
 import { localDay, prefs } from "../../data/util";
@@ -13,6 +13,9 @@ import { PieceSheet } from "./PieceSheet";
 import { Stage, type Area } from "./Stage";
 import { dateLine, nameAndWhy, ORDER, SLOT_NAMES } from "./words";
 import "./today.css";
+
+// Quiet, and not part of what Today needs: if its code cannot be fetched there is simply no offer.
+const GetAppOffer = lazy(() => import("../../ui/GetApp").then((m) => ({ default: m.GetAppOffer }), () => ({ default: () => null })));
 
 // Outlives the screen, so coming back from another tab shows the same outfit.
 const deck = createDeck(startEngine);
@@ -81,15 +84,25 @@ function useOutfits(day: string, retry: number): DeckState {
 }
 
 const SWIPE = 56;
+const LIFT = 32;
 
-/** A sideways swipe on the sheet: its content follows the finger. */
-function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) => void) {
+/** A sideways swipe on the sheet turns to another outfit, its content following the finger; up or down opens or closes it. */
+function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) => void, lift: (up: boolean) => void) {
   const from = useRef<{ x: number; y: number; dx: number; sideways: boolean } | null>(null);
   const swiped = useRef(false);
-  const end = () => {
+  const end = (e: PointerEvent) => {
     const at = from.current;
     from.current = null;
-    if (!at?.sideways) return;
+    if (!at) return;
+    const dy = e.clientY - at.y;
+    // A cancelled pointer is the browser scrolling the sheet, not a lift.
+    if (!at.sideways) {
+      if (e.type === "pointerup" && Math.abs(dy) >= LIFT && Math.abs(dy) > Math.abs(e.clientX - at.x)) {
+        swiped.current = true;
+        lift(dy < 0);
+      }
+      return;
+    }
     if (content.current) void spring(content.current, { x: 0 });
     if (Math.abs(at.dx) >= SWIPE) turn(at.dx < 0 ? 1 : -1);
   };
@@ -100,6 +113,9 @@ function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) =
       // The row of pieces scrolls sideways itself when it does not fit.
       const row = target.closest(".pieces");
       if (e.button !== 0 || target.closest("[role=dialog]") || (row && row.scrollWidth > row.clientWidth)) return;
+      // An open sheet may scroll; then only its top row drags it.
+      const box = e.currentTarget;
+      if (box.scrollTop > 0 && !target.closest(".today__bar")) return;
       from.current = { x: e.clientX, y: e.clientY, dx: 0, sideways: false };
     },
     onPointerMove(e: PointerEvent) {
@@ -108,7 +124,12 @@ function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) =
       at.dx = e.clientX - at.x;
       if (!at.sideways) {
         const dy = Math.abs(e.clientY - at.y);
-        if (dy > 12 && dy > Math.abs(at.dx)) return void (from.current = null);
+        if (dy > 12 && dy > Math.abs(at.dx)) {
+          // Up or down: held on to until it lifts, or it is lost as soon as it leaves the sheet. Not from the three main
+          // buttons, so a press that slides a little still counts there.
+          if (!(e.target as Element).closest(".actions")) e.currentTarget.setPointerCapture?.(e.pointerId);
+          return;
+        }
         if (Math.abs(at.dx) < 12) return;
         at.sideways = swiped.current = true;
         // Taken from whatever button the finger started on, so lifting it does not press that button.
@@ -155,6 +176,8 @@ export default function Today() {
   const mustInclude = useRoute().state.mustInclude;
   const [picked, setPicked] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // On a phone held upright the sheet starts closed: the outfit and its three buttons, nothing else.
+  const [more, setMore] = useState(false);
   const [glow, setGlow] = useState(0);
   const [inset, setInset] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
@@ -189,6 +212,8 @@ export default function Today() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      // Escape closes the phone's sheet, wherever the focus is (Safari leaves it on the page after a tap).
+      if (e.key === "Escape" && !document.querySelector("[role=dialog]")) return setMore(false);
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       // Controls that use the arrows themselves, and anything under a sheet, are left alone.
       if ((e.target as Element).closest?.("input, select, textarea") || document.querySelector("[role=dialog]")) return;
@@ -198,7 +223,7 @@ export default function Today() {
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
   }, []);
-  const swipe = useSwipe(content, move);
+  const swipe = useSwipe(content, move, setMore);
 
   useLayoutEffect(() => {
     if (content.current && step) {
@@ -305,11 +330,19 @@ export default function Today() {
   const empty = outfit ? null : message();
 
   return (
-    <div className="today" style={{ "--inset": `${inset}px` } as CSSProperties}>
+    <div className={`today${more ? " today--more" : ""}${empty ? " today--empty" : ""}`} style={{ "--inset": `${inset}px` } as CSSProperties}>
       {/* A little more than the sheet, so the shoes' reflection shows above its rounded edge. */}
       <Stage pieces={pieces} neighbours={neighbours} turn={turn} inset={inset && inset + 16} area={areaOf(sheetOpen ? piece : null)} glow={glow} />
-      <div className="today__top"><Conditions /></div>
       <section ref={panel} className="today__panel" aria-label="Today's outfit" {...swipe}>
+        <Suspense fallback={null}><GetAppOffer /></Suspense>
+        <div className="today__bar">
+          <div className="today__top"><Conditions /></div>
+          {!empty && (
+            <button type="button" className="today__handle" data-press="" aria-expanded={more} onClick={() => setMore(!more)}>
+              Details<Icon name="up" size={18} />
+            </button>
+          )}
+        </div>
         {/* One question at a time on a small screen. */}
         {!mustInclude?.length && <Laundry day={day} />}
         {!!mustInclude?.length && (

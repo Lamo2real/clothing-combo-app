@@ -16,7 +16,7 @@ locals {
   all_viewer_except_host = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
 
   # Fetched fresh on every visit, so a release shows up at once.
-  no_cache_paths = ["/index.html", "/config.json", "/sw.js", "/manifest.webmanifest"]
+  no_cache_paths = ["/index.html", "/config.json", "/sw.js", "/manifest.webmanifest", "/downloads/manifest.json", "/downloads/latest.json"]
 
   # Presigned uploads go straight to the media bucket; boto3 may write either host.
   upload_hosts = "https://${var.media_bucket}.s3.${var.region}.amazonaws.com https://${var.media_bucket}.s3.amazonaws.com"
@@ -248,6 +248,20 @@ resource "aws_cloudfront_distribution" "this" {
       cache_policy_id            = local.caching_disabled
       response_headers_policy_id = aws_cloudfront_response_headers_policy.this["app"].id
     }
+  }
+
+  # The desktop installers (desktop.yml). After the no-cache paths, so manifest.json keeps its own behaviour: the first
+  # match wins. No SPA rewrite: a missing installer is a 404, never index.html saved as a program. The installers are
+  # uploaded with "max-age=300", which this policy follows, so they are cached briefly.
+  ordered_cache_behavior {
+    path_pattern               = "/downloads/*"
+    target_origin_id           = "web"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = local.caching_optimized
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.this["app"].id
   }
 
   restrictions {

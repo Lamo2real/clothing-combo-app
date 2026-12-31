@@ -3,6 +3,7 @@ import { store, useStore } from "../../data/store";
 import type { StyleId } from "../../shared/api";
 import type { Occasion } from "../../shared/types";
 import { Button } from "../../ui/Button";
+import { GetAppSection } from "../../ui/GetApp";
 import { Switch } from "../../ui/Field";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
@@ -96,6 +97,8 @@ export function Settings() {
         <Switch label="Sounds" checked={settings.sounds} onChange={(sounds) => set({ sounds })} />
         <Switch label="Haptics" hint="Not on iPhone" checked={settings.haptics} onChange={(haptics) => set({ haptics })} />
       </section>
+
+      <GetAppSection />
 
       <Data onLegal={setDoc} />
       <SignOut />

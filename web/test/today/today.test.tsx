@@ -153,6 +153,32 @@ describe("the outfit", () => {
   });
 });
 
+describe("the phone's sheet", () => {
+  it("starts closed, and opens and closes by its handle, by a swipe and by Escape", async () => {
+    await open();
+    const handle = app.button("Details");
+    const open_ = () => handle.getAttribute("aria-expanded") === "true";
+    expect(open_()).toBe(false);
+    app.click("Details");
+    expect(open_()).toBe(true);
+    app.key("Escape", handle);
+    expect(open_()).toBe(false);
+    const pointer = (type: string, y: number) =>
+      app.act(() => void handle.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 10, clientY: y })));
+    const outfit = look();
+    pointer("pointerdown", 300);
+    pointer("pointermove", 200);
+    pointer("pointerup", 200);
+    pointer("click", 200);
+    expect(open_()).toBe(true);
+    pointer("pointerdown", 200);
+    pointer("pointermove", 300);
+    pointer("pointerup", 300);
+    expect(open_()).toBe(false);
+    expect(look()).toBe(outfit);
+  });
+});
+
 describe("weather and occasion", () => {
   it("is one control, and a choice by hand makes a fresh pick", async () => {
     await open();

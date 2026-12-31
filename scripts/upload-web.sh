@@ -4,7 +4,7 @@
 #   DIST_DIR                     optional, default <repo>/web/dist (with config.json already written)
 # Cache headers: assets/ is content-hashed, immutable; index.html, sw.js and the manifest are revalidated every
 # time; config.json is never stored; other files (icons) an hour. New files go up before the pages that name them.
-# assets/ is never deleted: an open tab still loads the old release's chunks.
+# assets/ is never deleted: an open tab still loads the old release's chunks. downloads/ is never deleted either.
 set -euo pipefail
 : "${WEB_BUCKET:?WEB_BUCKET must be set}" "${DISTRIBUTION_ID:?DISTRIBUTION_ID must be set}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,8 @@ for f in index.html config.json sw.js manifest.webmanifest; do
   [ -f "${DIST_DIR}/${f}" ] || { echo "upload-web: ${f} is missing from the build" >&2; exit 1; }
 done
 
-keep=(--exclude "assets/*" --exclude index.html --exclude sw.js --exclude manifest.webmanifest --exclude config.json)
+# downloads/ belongs to the desktop workflow (publish-desktop.sh): it is never touched here.
+keep=(--exclude "assets/*" --exclude "downloads/*" --exclude index.html --exclude sw.js --exclude manifest.webmanifest --exclude config.json)
 short="public, max-age=3600"
 
 if [ -d "${DIST_DIR}/assets" ]; then
