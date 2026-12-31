@@ -1,0 +1,2 @@
+# Modules are only initialised for their tests; envs/prod and bootstrap hold the real lock files.
+.terraform.lock.hcl

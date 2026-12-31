@@ -1,0 +1,17 @@
+{
+  "$comment": "The only place model ids live. Terraform passes tagModel.modelId to the tag function as TAG_MODEL_ID. The cut image takes cutModel: api/cut/Dockerfile repeats its URL and sha256, and a test keeps them equal.",
+  "tagModel": {
+    "label": "Claude Haiku 5.5",
+    "modelId": "eu.anthropic.claude-haiku-5-5",
+    "profileRegions": ["eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-3"],
+    "usdPerMTok": { "input": 0.11, "output": 0.55, "confirmed": false }
+  },
+  "cutModel": {
+    "label": "BiRefNet_lite",
+    "licence": "MIT",
+    "repository": "onnx-community/BiRefNet_lite-ONNX",
+    "revision": "de15b22ba131738a16dff04aab8bdf8dc32e3ac1",
+    "file": "onnx/model.onnx",
+    "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"
+  }
+}

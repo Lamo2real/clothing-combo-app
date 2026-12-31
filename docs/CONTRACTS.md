@@ -1,0 +1,155 @@
+# Contracts
+
+The single source of truth for how the parts fit together. If code and contract disagree, the contract wins, and it
+changes in the same commit as the code. Shared shapes live in `web/src/shared/`.
+
+## 1. Principles
+
+1. The outfit engine, the 3D scene and the photo baking run **in the browser**. Next and Back never touch the network.
+2. The app opens from a local copy of the wardrobe, shows today's outfit, and syncs afterwards.
+3. No outfit is shown unless it passes every hard rule in `docs/research/style.md`. Showing nothing, with a clear
+   reason, is better than showing a bad outfit.
+4. Nothing personal in this public repository.
+
+## 2. Outfit engine (`web/src/engine`)
+
+Rules, palette and weights: `docs/research/style.md`. Pure TypeScript, deterministic per day and wardrobe.
+
+## 3. 3D (`web/src/scene`, `web/src/bake`)
+
+Interface: `web/src/shared/scene.ts`. Method: `docs/research/mannequin-3d.md` sections 5.4 to 5.11. Look:
+`docs/research/visual-direction.md` section 3. Where the two disagree, visual-direction wins on light and camera,
+mannequin-3d wins on geometry and textures.
+
+- A garment is a template, a fit, a fabric and one baked atlas. There is no 3D file per garment.
+- `web/src/scene/templates/` holds the only definition of each garment's shape, panels and landmark names. Both the
+  scene and the baker import it; neither copies it.
+- Units are metres, the mannequin faces +Z, feet at y = 0. "Left" always means the wearer's left.
+- Atlas: `u` is the angle around the segment, `v` the height, sRGB, WebP, straight alpha. 1024 px for torso and legs,
+  512 for shoes, 256 for belt, watch and the thumbnail.
+- The mannequin is generated in code. A licensed human mesh may replace it behind the same body-grid interface.
+- Colours stay true: a garment lit in the scene must still be recognisable as its photographed colour.
+- Idle draws zero frames.
+
+## 4. API
+
+JSON shapes: `web/src/shared/api.ts` and `web/src/shared/types.ts`. Python mirrors them in `api/src/wardrobe_api/models.py`,
+and a test compares the enums on both sides. The API is served by CloudFront at `/v1/*`, the same origin as the app: no
+CORS. The user id comes only from the verified token's `sub`; another user's id always answers 404. Errors are
+`ApiError`; messages are plain words that can be shown to the user.
+
+| Route | Body → answer |
+|---|---|
+| `GET /v1/health` (public) | → `{ok, version}` |
+| `GET /v1/me`, `PATCH /v1/me` | `{style?, onboarded?, settings?}` → `Me` (created on first use) |
+| `POST /v1/session/media`, `DELETE /v1/session/media` | → 204 and the CloudFront signed cookies for `/img/{sub}/*`, 12 hours |
+| `POST /v1/garments/batch` (at most 25) | `{garments: NewGarment[]}` → `BatchResult` |
+| `POST /v1/garments/{id}/uploads` | `{sides}` → `{uploads}`: sign again, add or replace a side |
+| `DELETE /v1/garments/{id}/uploads` | → `Garment`: stop waiting for photos not in storage; restore the previous one or drop the side, free. After 15 minutes `retry` does the same for a queued or processing garment; when no photo is missing, it asks for the cut-out or the tags again, free |
+| `GET /v1/garments?cursor=` | → `SyncPage`, 500 per page |
+| `PATCH /v1/garments/{id}` | `GarmentPatch` → `Garment`; 409 on a stale version |
+| `POST /v1/garments/{id}/bake` | → `BakeUpload` |
+| `POST /v1/garments/{id}/baked` | `{bakeId, landmarks, hex}` → `Garment` with status `ready` |
+| `POST /v1/garments/{id}/retry` | → `Garment` |
+| `DELETE /v1/garments/{id}` | → 204; images deleted, tombstone kept 90 days |
+| `GET /v1/outfits/marks`, `PUT /v1/outfits/marks/{key}` | `{mark: "liked"\|"disliked"\|"saved"\|null, outfit?}` |
+| `GET /v1/wear?from=`, `PUT /v1/wear/{day}`, `DELETE /v1/wear/{day}` | `{pieceIds}` → `WearEvent` |
+| `GET /v1/weather?lat=&lon=` | → `WeatherNow`; one decimal only; cached 1 hour per place |
+| `POST /v1/export`, `GET /v1/export/{id}` | → `ExportJob` |
+| `DELETE /v1/account` | token issued in the last 5 minutes → 202 |
+
+### 4.1 Photo flow
+
+1. The phone resizes to 1600 px JPEG (which drops location data), registers a batch and uploads straight to S3.
+2. `cut` removes the background, writes the cut-outs, and passes the garment on when all its sides are done.
+3. `tag` asks the vision model for the taxonomy fields, writes them except where `edited` or `given`, and sets `review`.
+   The dominant colour is measured from pixels, not asked from the model.
+4. The phone sees `review` on its next sync, bakes the atlas and thumbnail, uploads them and calls `baked`. At landmark
+   confidence 0.7 or more this happens by itself; below it, or when the measured colour is more than 0.10 (Oklab) from
+   every palette colour it may be read as (`style.md` section 3), the garment waits under "Check these".
+5. Every step is idempotent, claims the work before paying for it, and ends in `failed` with a `problem` and a retry
+   rather than in a loop.
+
+### 4.2 Keys
+
+Table `wardrobe-prod-data` (`pk`, `sk`, `gsi1` = `gsi1pk`, `gsi1sk`, TTL `ttl`): `USER#{sub}` with `PROFILE`, `GARMENT#{id}`,
+`HASH#{sha256}`, `MARK#{key}`, `WEAR#{day}`, `USAGE#{day}`, `EXPORT#{id}`; `SYSTEM` with `CONFIG`, `DAY#{day}`,
+`WEATHER#{lat},{lon}`. `gsi1` is `USER#{sub}` / `U#{updatedAt}#{id}` for sync.
+Media bucket: `in/{sub}/{garmentId}/{side}/{uploadId}` (originals, never served), `img/{sub}/{garmentId}/{name}-{version}.webp`
+(served, immutable), `export/{sub}/` (deleted after 1 day). Only `api/src/wardrobe_api/keys.py` builds keys.
+
+### 4.3 Functions
+
+Python 3.13, arm64, package `wardrobe_api`, names `wardrobe-prod-<name>`.
+
+| Name | Handler | Package | Memory, timeout | Trigger |
+|---|---|---|---|---|
+| `api` | `wardrobe_api.http.handler` | zip | 1024, 15 s | HTTP API |
+| `signup` | `wardrobe_api.signup.handler` | zip | 256, 5 s | Cognito PreSignUp, PostConfirmation |
+| `tag` | `wardrobe_api.tag.handler` | zip | 512, 150 s | SQS |
+| `account` | `wardrobe_api.account.handler` | zip | 1024, 900 s | async invoke by `api` (export, purge) |
+| `cut` | `wardrobe_cut.handler.handler` | container `api/cut/` | 6144, 60 s | SQS from S3 `in/` |
+
+Environment: `TABLE_NAME`, `MEDIA_BUCKET`, `USER_POOL_ID`, `ACCOUNT_FUNCTION`, `CUT_QUEUE_URL`, `TAG_QUEUE_URL`,
+`TAG_MODEL_ID`, `CDN_KEY_PAIR_ID`, `CDN_PRIVATE_KEY_PARAM` (SSM SecureString name), `APP_ORIGIN` (from the CloudFront
+domain, read from SSM to avoid a cycle), `APP_VERSION`. Limits default in code and can be changed in `SYSTEM/CONFIG`.
+
+### 4.4 Limits
+
+1,500 garments a user, 800 photos a user a day, 5,000 photos a day in total, 10 retries a garment, one export a day; sign-up
+closes for the day at 20 confirmed accounts or 30 attempts. Reserved atomically before any paid work. A reservation is
+good on the UTC day it was made: a photo processed on a later day is counted again on that day. A switch in `SYSTEM/CONFIG` stops sign-up, cutting or tagging.
+
+## 5. AWS
+
+Everything is named `wardrobe-prod-*`, except the deploy role `wardrobe-github-deploy`, which is outside the prefix on
+purpose so that it cannot manage itself. Everything is in `eu-north-1`, in Terraform (`infra/envs/prod`,
+`infra/modules/*`, `infra/bootstrap`). It shares an account with other apps: apart from that role, nothing here may read,
+change or delete a resource without the prefix, and account-wide settings are left alone. Deploys run only in GitHub
+Actions on `main` through OIDC. The table, the
+user pool and the media bucket have `prevent_destroy`. No account id, email or bucket name is written in the repository.
+Repository secrets: `AWS_DEPLOY_ROLE_ARN`, `ROLE_BOUNDARY_ARN`, `ALARM_EMAIL` (optional); variable: `TF_STATE_BUCKET`.
+
+## 6. Web app (`web/src`)
+
+React 19, no router or state library. Look and motion: `docs/research/visual-direction.md`. Its two web fonts wait for the
+owner's approval: until then the font tokens use system faces, and nothing loads from another site.
+
+| Folder | What |
+|---|---|
+| `app/` | shell, navigation, service worker registration |
+| `ui/` | tokens, buttons, sheet, chips, toast, icons, motion, sound, haptics |
+| `data/` | IndexedDB, sync, API client, auth, upload queue, mock mode |
+| `screens/today`, `screens/capture`, `screens/wardrobe`, `screens/account` | one folder per area |
+
+- `data/store.ts` is the only way screens read or change data. It answers from memory, saves to IndexedDB and syncs in the
+  background; changes made offline are queued and replayed.
+- Today paints from IndexedDB before auth or network. three.js, the baker and Amplify load only when needed.
+- Mock mode (`npm run dev:mock`) runs everything in the browser with a drawn demo wardrobe of about 60 garments. No AWS.
+- Everything works with a keyboard, a screen reader, reduced motion and without WebGL.
+
+## 7. Decisions after the first build (these win over anything above)
+
+1. **Module names.** `web/src/scene/index.ts` exports `createScene(canvas, options): SceneHandle`; the scene handles drag
+   on its canvas. `web/src/bake/index.ts` exports `guessLandmarks(template, side, image)`, `bakeGarment(input)` and
+   `dominantColour(image)`. `data/baker.ts` adapts to these names. A missing or failing module is reported, never silent.
+2. **Consent.** Sign-up sends `custom:consent` with the version date the API expects. The pool schema defines it from the
+   first apply. The daily sign-up place is counted when an account is confirmed; unconfirmed attempts have their own,
+   larger cap. Each refusal has its own message, and a refusal is not a Lambda error.
+3. **Deleting an account** needs a real sign-in in the last 5 minutes: the API checks `auth_time`, the app asks for the
+   password again.
+4. **Marks.** `liked` and `disliked` exclude each other; `saved` is separate and never removes a like.
+   `PUT /v1/outfits/marks/{key}` takes `{opinion?: "liked"|"disliked"|null, saved?: boolean, outfit?}` and answers 204.
+   Saved outfits are listed in Wardrobe. `reason` may be empty.
+5. **Limits and switches** answer 409 with code `limit` or `paused`. Bake uploads are limited (30 a garment a day), an
+   unconfirmed bake is cleaned up, and a failed photo cannot be reprocessed without a new reservation. A reservation that no run
+   has used (the photo had not arrived, or the step never started) pays for the next run or retry.
+6. **`review` with a `problem`** is never baked automatically: the user sees the problem and decides.
+7. **Replacing a photo** keeps the garment's id, favourite and history: `store.replacePhotos` uses
+   `POST /v1/garments/{id}/uploads`.
+8. **Onboarding** opens for any signed-in user with `onboarded: false`, wherever they land.
+9. **Style** reaches the engine as `OutfitContext.style`.
+10. **Sounds** are on by default in the app, the mock and the API.
+11. **Tabs** share sign-in state: a different user in one tab stops sync and uploads in the others and clears their data.
+12. **Caps**: sign-up closes at 20 confirmed accounts a day and takes at most 30 attempts a day. Accounts already waiting
+    for their code can still confirm, so a day can exceed 20.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme="dusk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Scene harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px system-ui, sans-serif; }
+      #stage { position: fixed; inset: 0; isolation: isolate; background: var(--sky) top / 100% calc(100% - var(--inset, 0px) + 56px) no-repeat var(--bg); }
+      #stage::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+        background: radial-gradient(ellipse 44% 34% at 50% 38%, rgb(255 214 176 / 0.34), transparent 72%); }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+      nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; padding: 10px; }
+      button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: inherit; }
+      #name { width: 100%; text-align: center; }
+      .bare nav { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas role="img" aria-label="Mannequin"></canvas></div>
+    <nav>
+      <div id="name" aria-live="polite"></div>
+      <button data-act="back">Back</button>
+      <button data-act="next">Next</button>
+      <button data-act="left">Rotate left</button>
+      <button data-act="right">Rotate right</button>
+      <button data-act="around">Turn around</button>
+      <button data-act="focus">Focus</button>
+      <button data-act="theme">Theme</button>
+    </nav>
+    <script type="module" src="./scene.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,170 @@
+/* Today is full-bleed: the sky runs to the edges and the sheet lies over its lower part. */
+.today { position: relative; height: calc(100svh - var(--tabbar)); min-height: 520px; overflow: hidden; }
+
+/* The sky ends a little under the sheet's edge, so the horizon stays in view above it. */
+.stage {
+  position: absolute; inset: 0; color: var(--text); isolation: isolate;
+  background: var(--sky) top / 100% calc(100% - var(--inset, 0px) + 56px) no-repeat var(--bg);
+}
+/* A low glow behind the figure, so navy and brown do not sink into the sky. */
+.stage::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 44% 34% at 50% 38%, rgb(255 214 176 / 0.34), transparent 72%);
+}
+.stage__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; opacity: 0; pointer-events: none; }
+.stage--live .stage__canvas { opacity: 1; pointer-events: auto; }
+.stage--live .flat { opacity: 0; visibility: hidden; }
+.stage__controls {
+  position: absolute; z-index: 2; right: var(--space-3); bottom: calc(var(--inset, 0px) + var(--space-3));
+  display: flex; flex-direction: column; gap: var(--space-1); pointer-events: none;
+}
+/* Beside the figure, never over it; the gaps between them still drag the mannequin. */
+.stage__controls .icon-btn { pointer-events: auto; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
+.stage__controls .stage__turn[aria-pressed="true"] { border-color: var(--control); background: var(--raised); }
+
+.flat {
+  position: absolute; left: 50%; top: 68px; bottom: calc(var(--inset, 0px) + var(--space-3)); translate: -50% 0;
+  width: min(100% - 2 * (var(--target) + var(--space-4)), 460px); display: grid; grid-template-rows: minmax(0, 10fr) minmax(0, 10fr) minmax(0, 4fr); gap: var(--space-2);
+}
+.flat__torso, .flat__legs, .flat__feet { display: flex; justify-content: center; align-items: stretch; min-height: 0; }
+.flat__piece { display: block; min-width: 0; min-height: 0; }
+.flat__piece img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px rgb(10 8 16 / 0.28)); }
+.flat__torso .flat__piece { flex: 0 1 46%; }
+.flat__torso .flat__piece + .flat__piece { margin-left: -14%; }
+.flat__legs > .flat__piece { flex: 0 1 46%; }
+.flat__side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); }
+.flat__side .flat__piece { height: 38%; }
+.flat__feet .flat__piece { flex: 0 1 40%; }
+.flat__feet img { transform: scale(1.5); }
+.flat__plain { display: block; width: 60%; height: 100%; margin: 0 auto; border-radius: var(--radius-card); }
+.flat__note {
+  position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: max-content; max-width: 100%; padding: 2px var(--space-3);
+  border-radius: var(--radius-pill); background: var(--surface); font-size: 13px; line-height: 18px; color: var(--muted);
+}
+.today-form {
+  position: absolute; top: 72px; left: 50%; translate: -50% 0; height: calc(100% - var(--inset, 0px) - 84px);
+  max-width: 70%; color: var(--text); opacity: 0.45;
+}
+.today-form path { vector-effect: non-scaling-stroke; }
+
+.today__top { position: absolute; z-index: 3; top: calc(var(--space-2) + env(safe-area-inset-top)); left: var(--space-2); }
+/* A small tile in the corner: the head is in the middle of this height, so a wide pill would touch it. */
+.conditions {
+  display: grid; grid-template-columns: auto auto; place-content: center; align-items: center; column-gap: 4px;
+  min-width: 64px; min-height: 52px; padding: 4px var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: 13px; line-height: 18px;
+}
+.conditions .icon { justify-self: end; }
+.conditions .icon:has(+ .visually-hidden) { grid-column: 1 / -1; justify-self: center; }
+.conditions__dot { display: none; }
+.conditions > span:last-child { grid-column: 1 / -1; justify-self: center; }
+
+.today__panel {
+  position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-3); background: var(--surface); box-shadow: var(--shadow);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; touch-action: pan-y;
+}
+.today__content { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.today__head { display: flex; align-items: flex-end; gap: var(--space-2); }
+.today__name { flex: 1; min-width: 0; }
+.today__name h1 { font-size: 24px; line-height: 28px; text-wrap: balance; overflow-wrap: anywhere; min-height: 28px; }
+.today__marks { display: flex; flex: none; margin-right: calc(-1 * var(--space-2)); }
+.today__marks [aria-pressed="true"] { color: var(--coral); }
+.pieces {
+  display: flex; gap: var(--space-2); overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4);
+  list-style: none; scrollbar-width: none; touch-action: pan-x pan-y;
+}
+.pieces li { flex: none; }
+.pieces__chip { display: block; width: 84px; padding: 0; border: 0; border-radius: var(--radius-chip); background: none; text-align: left; }
+.pieces__chip .thumb { width: 68px; border-radius: var(--radius-chip); }
+.pieces__text { display: block; }
+.pieces__name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px;
+  font-size: 12px; line-height: 15px; color: var(--muted);
+}
+.pieces__slot { display: none; }
+.today__why { min-height: 22px; }
+.today__panel .actions .btn--outlined { min-height: var(--cta); border-radius: var(--radius-pill); }
+
+.today__empty { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) 0; }
+.today__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.laundry, .around {
+  display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-radius: var(--radius-card);
+  background: var(--raised); font-size: 15px; line-height: 22px;
+}
+.laundry p, .around p { flex: 1; min-width: 0; padding: var(--space-1) 0; }
+
+.today-sheet { display: flex; flex-direction: column; gap: var(--space-4); }
+.today-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.today-piece { display: flex; flex-direction: column; gap: var(--space-3); }
+.today-piece .thumb { width: min(100%, 240px); margin: 0 auto; }
+
+/* Short phones: the sheet keeps the name, the pictures and the three controls. */
+@media (max-width: 899px) and (max-height: 700px) {
+  .today__panel { gap: var(--space-2); padding-top: var(--space-2); }
+  .today__why, .today__date, .pieces__name { display: none; }
+  .today__name { align-self: center; }
+  .today__name h1 { font-size: 20px; line-height: 24px; }
+  .pieces__chip, .pieces__chip .thumb { width: 48px; }
+}
+
+@media (min-width: 900px) {
+  .today { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(360px, 40%, 480px); height: 100svh; }
+  .stage { position: relative; }
+  .flat { top: 80px; bottom: var(--space-5); width: min(100% - 2 * (var(--target) + var(--space-6)), 560px); }
+  .today-form { height: calc(100% - 112px); }
+  .stage__controls { right: var(--space-5); bottom: var(--space-5); }
+  .today__top { top: var(--space-5); left: var(--space-5); }
+  .today__panel {
+    position: static; grid-column: 2; min-height: 0; gap: var(--space-4); padding: var(--space-5) var(--space-6);
+    border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; overflow-y: auto;
+  }
+  /* Read from the top, level with the chip over the stage; the actions stay at the foot. */
+  .today__content { flex: 1 0 auto; gap: var(--space-5); }
+  .today__panel .actions { padding-top: var(--space-5); border-top: 1px solid var(--line); }
+  .today__head { flex-direction: column; align-items: flex-start; }
+  .today__name { flex: none; }
+  .today__name h1 { font-size: 40px; line-height: 44px; }
+  .today__marks { margin: 0 0 0 calc(-1 * var(--space-2)); }
+  .pieces { flex-direction: column; gap: var(--space-1); margin: 0; padding: 2px; overflow: visible; }
+  .pieces__chip { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target); }
+  .pieces__chip .thumb { width: 44px; flex: none; }
+  .pieces__name { margin: 0; font-size: 15px; line-height: 20px; color: var(--text); }
+  .pieces__slot { display: block; }
+  @media (hover: hover) { .pieces__chip:hover { background: var(--raised); } }
+}
+/* A phone held sideways is too low for a sheet over the figure: they stand side by side, the pictures in a row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .today {
+    display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(240px, 1fr) minmax(0, 420px);
+    height: calc(100svh - var(--tabbar)); min-height: 0;
+  }
+  .stage { position: relative; }
+  .today__panel {
+    position: static; grid-column: 2; min-height: 0; gap: var(--space-2); padding: var(--space-2) var(--space-4);
+    border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; overflow-y: auto;
+  }
+  .today__content { flex: 1 0 auto; gap: var(--space-2); }
+  .today__panel .actions { padding-top: 0; border-top: 0; }
+  .today__why, .today__date, .pieces__name, .pieces__slot { display: none; }
+  .today__head { flex-direction: row; align-items: center; }
+  .today__name { flex: 1; }
+  .today__name h1 { font-size: 20px; line-height: 24px; }
+  .today__marks { margin: 0; }
+  .pieces { flex-direction: row; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4); overflow-x: auto; }
+  .pieces__chip { display: block; width: 48px; min-height: 0; }
+  .pieces__chip .thumb { width: 48px; }
+}
+/* The account button floats in the panel's corner while there is no rail. */
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
+  .today__head, .today__empty, .around, .laundry { margin-right: 44px; }
+}
+/* At the bottom a message would lie over Back, Wear today and Next. */
+@media (max-width: 899px) {
+  body:has(.today) .toaster { top: calc(var(--space-3) + var(--target) + var(--space-3) + env(safe-area-inset-top)); bottom: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage__canvas, .flat { transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
+}
+.stage__note { position: absolute; top: calc(var(--target) + var(--space-5)); z-index: 1; left: var(--space-4); right: var(--space-4); text-align: center; }

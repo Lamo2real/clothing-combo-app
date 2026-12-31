@@ -1,0 +1,219 @@
+[
+ {"id": "G01", "occasion": "everyday", "temp_c": 21, "rain": false, "expect": "pass", "rules": [], "score": 100, "reason": "Light knit over dark wide trouser; brown leathers match", "items": [
+  {"sub": "knit polo", "colour": "cream", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "navy", "fit": "wide", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede loafers", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede belt", "colour": "dark brown", "slot": "belt", "formality": 2, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G02", "occasion": "everyday", "temp_c": 25, "rain": false, "expect": "pass", "rules": [], "score": 96, "reason": "Summer linen, soft blue with beige", "items": [
+  {"sub": "linen shirt", "colour": "light blue", "texture": "linen", "slot": "base", "formality": 2, "warmth": 0, "pattern": "solid", "fit": "straight"},
+  {"sub": "linen trousers", "colour": "tan", "texture": "linen", "fit": "relaxed", "slot": "bottom", "formality": 3, "warmth": 0, "pattern": "solid"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede belt", "colour": "brown", "slot": "belt", "formality": 2, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G03", "occasion": "everyday", "temp_c": 15, "rain": false, "expect": "pass", "rules": [], "score": 93, "reason": "Casual coherent; one muted accent", "items": [
+  {"sub": "t-shirt", "colour": "white", "slot": "base", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "overshirt", "colour": "olive", "fit": "relaxed", "slot": "mid", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "jeans", "colour": "indigo denim", "slot": "bottom", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede chukka", "colour": "brown", "slot": "shoes", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G04", "occasion": "everyday", "temp_c": 9, "rain": false, "expect": "pass", "rules": [], "score": 99, "reason": "Navy, tobacco and stone, three layers", "items": [
+  {"sub": "oxford shirt", "colour": "light blue", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "fine knit sweater", "colour": "navy", "slot": "mid", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "blouson", "colour": "tobacco", "texture": "suede", "slot": "outer", "formality": 2, "warmth": 2, "pattern": "solid", "fit": "straight"},
+  {"sub": "chinos", "colour": "stone", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede chukka", "colour": "dark brown", "slot": "shoes", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G05", "occasion": "work", "temp_c": 19, "rain": false, "expect": "pass", "rules": [], "score": 100, "reason": "Soft jacket plus knit polo", "items": [
+  {"sub": "long-sleeve knit polo", "colour": "navy", "slot": "base", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "unstructured blazer", "colour": "tobacco", "texture": "hopsack", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "fit": "straight"},
+  {"sub": "chinos", "colour": "cream", "fit": "wide", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather loafers", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "dark brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G06", "occasion": "work", "temp_c": 13, "rain": false, "expect": "pass", "rules": [], "score": 94, "reason": "Classic navy suit, one quiet accent", "items": [
+  {"sub": "dress shirt", "colour": "white", "slot": "base", "formality": 4, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "navy", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "navy", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "knit tie", "colour": "burgundy", "slot": "accessory", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "oxford shoes", "colour": "black", "slot": "shoes", "formality": 5, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "black", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "socks", "colour": "navy", "slot": "socks", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G07", "occasion": "work", "temp_c": 14, "rain": false, "expect": "pass", "rules": [], "score": 99, "reason": "Navy and grey core pairing", "items": [
+  {"sub": "oxford shirt", "colour": "light blue", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "navy", "texture": "hopsack", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "fit": "straight"},
+  {"sub": "flannel trousers", "colour": "mid grey", "texture": "flannel", "fit": "wide", "slot": "bottom", "formality": 4, "warmth": 3, "pattern": "solid"},
+  {"sub": "leather loafers", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "dark brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "socks", "colour": "mid grey", "slot": "socks", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G08", "occasion": "work", "temp_c": 3, "rain": false, "expect": "pass", "rules": [], "score": 99, "reason": "Camel coat over greys", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "fine knit sweater", "colour": "mid grey", "slot": "mid", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "wool overcoat", "colour": "camel", "texture": "heavy wool", "slot": "coat", "formality": 4, "warmth": 4, "pattern": "solid", "fit": "straight"},
+  {"sub": "flannel trousers", "colour": "charcoal", "texture": "flannel", "slot": "bottom", "formality": 4, "warmth": 3, "pattern": "solid", "fit": "straight"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "dark brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G09", "occasion": "work", "temp_c": 17, "rain": false, "expect": "pass", "rules": [], "score": 100, "reason": "Casual suit with polo", "items": [
+  {"sub": "knit polo", "colour": "light blue", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "casual suit jacket", "colour": "tobacco", "set_id": "casual", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "casual suit trousers", "colour": "tobacco", "set_id": "casual", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede belt", "colour": "dark brown", "slot": "belt", "formality": 2, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G10", "occasion": "dinner", "temp_c": 16, "rain": false, "expect": "pass", "rules": [], "score": 100, "reason": "Restrained evening monochrome with value contrast", "items": [
+  {"sub": "long-sleeve knit polo", "colour": "black", "slot": "base", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "casual suit jacket", "colour": "mid grey", "set_id": "casual", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "casual suit trousers", "colour": "mid grey", "set_id": "casual", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "leather loafers", "colour": "black", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "black", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G11", "occasion": "dinner", "temp_c": 20, "rain": false, "expect": "pass", "rules": [], "score": 98, "reason": "Tonal brown with clear lightness steps", "items": [
+  {"sub": "knit polo", "colour": "dark brown", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "unstructured blazer", "colour": "stone", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "brown", "fit": "wide", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede loafers", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G12", "occasion": "dinner", "temp_c": 8, "rain": false, "expect": "pass", "rules": [], "score": 98, "reason": "Textured autumn layering", "items": [
+  {"sub": "dress shirt", "colour": "light blue", "slot": "base", "formality": 4, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "dark brown", "texture": "tweed", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "fit": "straight"},
+  {"sub": "fine knit sweater", "colour": "cream", "slot": "mid", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "flannel trousers", "colour": "mid grey", "texture": "flannel", "slot": "bottom", "formality": 4, "warmth": 3, "pattern": "solid", "fit": "straight"},
+  {"sub": "chelsea boots", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 3, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G13", "occasion": "event", "temp_c": 18, "rain": false, "expect": "pass", "rules": [], "score": 98, "reason": "Dark, plain, sleek", "items": [
+  {"sub": "dress shirt", "colour": "white", "slot": "base", "formality": 4, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "midnight navy", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "midnight navy", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "tie", "colour": "navy", "texture": "silk", "slot": "accessory", "formality": 4, "warmth": 0, "pattern": "solid"},
+  {"sub": "oxford shoes", "colour": "black", "slot": "shoes", "formality": 5, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "black", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "socks", "colour": "midnight navy", "slot": "socks", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G14", "occasion": "event", "temp_c": 25, "rain": false, "expect": "pass", "rules": [], "score": 96, "reason": "Summer event linen suit", "items": [
+  {"sub": "dress shirt", "colour": "white", "slot": "base", "formality": 4, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "linen suit jacket", "colour": "beige", "set_id": "linen", "texture": "linen", "fit": "relaxed", "slot": "outer", "formality": 3, "warmth": 1, "pattern": "solid"},
+  {"sub": "linen trousers", "colour": "beige", "set_id": "linen", "texture": "linen", "fit": "relaxed", "slot": "bottom", "formality": 3, "warmth": 0, "pattern": "solid"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "dark brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G15", "occasion": "event", "temp_c": 2, "rain": false, "expect": "pass", "rules": [], "score": 98, "reason": "Winter formal, three neutrals", "items": [
+  {"sub": "dress shirt", "colour": "white", "slot": "base", "formality": 4, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "charcoal", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "charcoal", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "wool overcoat", "colour": "navy", "texture": "heavy wool", "slot": "coat", "formality": 4, "warmth": 4, "pattern": "solid", "fit": "straight"},
+  {"sub": "tie", "colour": "navy", "slot": "accessory", "formality": 4, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "oxford shoes", "colour": "black", "slot": "shoes", "formality": 5, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "socks", "colour": "charcoal", "slot": "socks", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G16", "occasion": "travel", "temp_c": 17, "rain": false, "expect": "pass", "rules": [], "score": 98, "reason": "Comfortable but composed", "items": [
+  {"sub": "pique polo", "colour": "navy", "slot": "base", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "cardigan", "colour": "mid grey", "slot": "mid", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "stone", "fit": "relaxed", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "minimal leather sneakers", "colour": "white", "slot": "shoes", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G17", "occasion": "travel", "temp_c": 8, "rain": true, "expect": "pass", "rules": [], "score": 98, "reason": "Rain layer and leather boot", "items": [
+  {"sub": "long-sleeve knit polo", "colour": "cream", "slot": "base", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "heavy knit sweater", "colour": "navy", "slot": "mid", "formality": 2, "warmth": 3, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "mac", "colour": "stone", "slot": "coat", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "jeans", "colour": "indigo denim", "slot": "bottom", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chelsea boots", "colour": "dark brown", "slot": "shoes", "formality": 3, "warmth": 3, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G18", "occasion": "everyday", "temp_c": 12, "rain": true, "expect": "pass", "rules": [], "score": 96, "reason": "One accent against neutrals", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "fine knit sweater", "colour": "forest green", "slot": "mid", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "trench coat", "colour": "beige", "slot": "coat", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "charcoal", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G19", "occasion": "everyday", "temp_c": 27, "rain": false, "expect": "pass", "rules": [], "score": 99, "reason": "Hot day, tailored shorts", "items": [
+  {"sub": "knit polo", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "tailored shorts", "colour": "navy", "slot": "bottom", "formality": 2, "warmth": 0, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "tan", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "G20", "occasion": "work", "temp_c": 16, "rain": false, "expect": "pass", "rules": [], "score": 99, "reason": "Two patterns differing in type and scale", "items": [
+  {"sub": "oxford shirt", "colour": "white", "pattern": "stripe", "scale": "small", "slot": "base", "formality": 3, "warmth": 1, "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "navy", "pattern": "check", "scale": "large", "texture": "wool", "slot": "outer", "formality": 3, "warmth": 2, "fit": "straight"},
+  {"sub": "chinos", "colour": "beige", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "leather loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B01", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H2", "H3"], "score": 69, "reason": "Saturated yellow with red", "items": [
+  {"sub": "pique polo", "colour": "bright yellow", "hex": "#F2C200", "slot": "base", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "bright red", "hex": "#C8102E", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "minimal leather sneakers", "colour": "white", "slot": "shoes", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B02", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H2", "H3"], "score": 69, "reason": "Muted yellow with red is still banned", "items": [
+  {"sub": "knit polo", "colour": "mustard", "hex": "#B8901F", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "brick red", "hex": "#A5352B", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B03", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H2"], "score": 95, "reason": "Chroma far above the quiet range", "items": [
+  {"sub": "t-shirt", "colour": "royal blue", "hex": "#1F4FD8", "slot": "base", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "stone", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "minimal leather sneakers", "colour": "white", "slot": "shoes", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B04", "occasion": "work", "temp_c": 17, "rain": false, "expect": "reject", "rules": ["H5"], "score": 69, "reason": "Running shoes and tee with business suit", "items": [
+  {"sub": "t-shirt", "colour": "white", "slot": "base", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "navy", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "navy", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "running shoes", "colour": "white", "slot": "shoes", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B05", "occasion": "work", "temp_c": 17, "rain": false, "expect": "reject", "rules": ["H6"], "score": 89, "reason": "Orphaned suit jacket", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "navy", "set_id": "s1", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "jeans", "colour": "indigo denim", "slot": "bottom", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B06", "occasion": "work", "temp_c": 17, "rain": false, "expect": "reject", "rules": ["H9"], "score": 69, "reason": "Black shoes with brown belt", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "mid grey", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "mid grey", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "derby", "colour": "black", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "brown", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B07", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H8"], "score": 69, "reason": "Skinny trousers", "items": [
+  {"sub": "knit polo", "colour": "navy", "fit": "slim", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "chinos", "colour": "beige", "fit": "skinny", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B08", "occasion": "everyday", "temp_c": 15, "rain": false, "expect": "reject", "rules": ["H8"], "score": 69, "reason": "Oversized silhouette", "items": [
+  {"sub": "t-shirt", "colour": "white", "slot": "base", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "overshirt", "colour": "navy", "fit": "oversized", "slot": "mid", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "jeans", "colour": "indigo denim", "fit": "oversized", "slot": "bottom", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "suede chukka", "colour": "brown", "slot": "shoes", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B09", "occasion": "everyday", "temp_c": 29, "rain": false, "expect": "reject", "rules": ["H10"], "score": 69, "reason": "Winter layers in heat", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "heavy knit sweater", "colour": "navy", "slot": "mid", "formality": 2, "warmth": 3, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "wool overcoat", "colour": "camel", "slot": "coat", "formality": 4, "warmth": 4, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "flannel trousers", "colour": "charcoal", "texture": "flannel", "slot": "bottom", "formality": 4, "warmth": 3, "pattern": "solid", "fit": "straight"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B10", "occasion": "everyday", "temp_c": 1, "rain": false, "expect": "reject", "rules": ["H10"], "score": 69, "reason": "Summer linen in freezing weather", "items": [
+  {"sub": "linen shirt", "colour": "white", "texture": "linen", "slot": "base", "formality": 2, "warmth": 0, "pattern": "solid", "fit": "straight"},
+  {"sub": "linen trousers", "colour": "beige", "texture": "linen", "slot": "bottom", "formality": 3, "warmth": 0, "pattern": "solid", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B11", "occasion": "everyday", "temp_c": 13, "rain": true, "expect": "reject", "rules": ["H11"], "score": 99, "reason": "Suede shoes in rain", "items": [
+  {"sub": "oxford shirt", "colour": "light blue", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "blouson", "colour": "navy", "slot": "outer", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "stone", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "tan", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B12", "occasion": "work", "temp_c": 17, "rain": false, "expect": "reject", "rules": ["H12"], "score": 69, "reason": "Three patterns", "items": [
+  {"sub": "dress shirt", "colour": "white", "pattern": "stripe", "scale": "medium", "slot": "base", "formality": 4, "warmth": 1, "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "mid grey", "pattern": "check", "scale": "large", "slot": "outer", "formality": 3, "warmth": 2, "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "navy", "pattern": "check", "scale": "large", "slot": "bottom", "formality": 3, "warmth": 2, "texture": "smooth", "fit": "straight"},
+  {"sub": "derby", "colour": "dark brown", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B13", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H4"], "score": 69, "reason": "Two different accent families", "items": [
+  {"sub": "knit polo", "colour": "burgundy", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "forest green", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B14", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "reject", "rules": ["H7"], "score": 100, "reason": "Tie on a polo with no jacket", "items": [
+  {"sub": "knit polo", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "knit tie", "colour": "navy", "slot": "accessory", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"},
+  {"sub": "chinos", "colour": "beige", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B15", "occasion": "event", "temp_c": 18, "rain": false, "expect": "reject", "rules": ["H13"], "score": 69, "reason": "Far below event formality", "items": [
+  {"sub": "t-shirt", "colour": "white", "slot": "base", "formality": 1, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "jeans", "colour": "indigo denim", "slot": "bottom", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "minimal leather sneakers", "colour": "white", "slot": "shoes", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B16", "occasion": "work", "temp_c": 16, "rain": false, "expect": "low", "rules": [], "score": 69, "reason": "Black jacket and shoes against brown: muddy", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "black", "slot": "outer", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "brown", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "derby", "colour": "black", "slot": "shoes", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "leather belt", "colour": "black", "slot": "belt", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B17", "occasion": "everyday", "temp_c": 20, "rain": false, "expect": "low", "rules": [], "score": 69, "reason": "Low lightness contrast, black shoe and bright sock", "items": [
+  {"sub": "knit polo", "colour": "tobacco", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "olive", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suede loafers", "colour": "black", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"},
+  {"sub": "socks", "colour": "white", "slot": "socks", "formality": 3, "warmth": 0, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B18", "occasion": "work", "temp_c": 16, "rain": false, "expect": "low", "rules": [], "score": 69, "reason": "Two stripes of equal scale", "items": [
+  {"sub": "dress shirt", "colour": "white", "pattern": "stripe", "scale": "medium", "slot": "base", "formality": 4, "warmth": 1, "texture": "smooth", "fit": "straight"},
+  {"sub": "sport coat", "colour": "navy", "pattern": "stripe", "scale": "medium", "slot": "outer", "formality": 3, "warmth": 2, "texture": "smooth", "fit": "straight"},
+  {"sub": "chinos", "colour": "beige", "slot": "bottom", "formality": 3, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "leather loafers", "colour": "brown", "slot": "shoes", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B19", "occasion": "everyday", "temp_c": 27, "rain": false, "expect": "low", "rules": [], "score": 69, "reason": "Corduroy in summer heat", "items": [
+  {"sub": "pique polo", "colour": "navy", "slot": "base", "formality": 2, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "corduroy trousers", "colour": "brown", "texture": "corduroy", "slot": "bottom", "formality": 2, "warmth": 3, "pattern": "solid", "fit": "straight"},
+  {"sub": "suede chukka", "colour": "dark brown", "slot": "shoes", "formality": 2, "warmth": 2, "pattern": "solid", "texture": "smooth"}]},
+ {"id": "B20", "occasion": "work", "temp_c": 17, "rain": false, "expect": "reject", "rules": ["H5"], "score": 69, "reason": "Athletic socks with a suit", "items": [
+  {"sub": "oxford shirt", "colour": "white", "slot": "base", "formality": 3, "warmth": 1, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit jacket", "colour": "charcoal", "set_id": "suit", "slot": "outer", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "suit trousers", "colour": "charcoal", "set_id": "suit", "slot": "bottom", "formality": 4, "warmth": 2, "pattern": "solid", "texture": "smooth", "fit": "straight"},
+  {"sub": "oxford shoes", "colour": "black", "slot": "shoes", "formality": 5, "warmth": 2, "pattern": "solid", "texture": "smooth"},
+  {"sub": "athletic socks", "colour": "white", "slot": "socks", "formality": 1, "warmth": 0, "pattern": "solid", "texture": "smooth"}]}
+]

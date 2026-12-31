@@ -1,0 +1,191 @@
+# Deploys prod from main through OIDC (docs/DEPLOYMENT.md). The plan is applied without approval, after the delete
+# gate. Until the repository secrets AWS_DEPLOY_ROLE_ARN and ROLE_BOUNDARY_ARN and the variable TF_STATE_BUCKET exist
+# the run ends green with a notice. Optional secret ALARM_EMAIL: where alarm and budget emails go. The two ARNs hold the
+# account id and the logs are public: as variables, step headers would print them before the id is masked.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - LICENSE
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time, never stopped halfway.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  TF_IN_AUTOMATION: "1"
+  TF_STATE_KEY: wardrobe/prod/terraform.tfstate
+  TERRAFORM_VERSION: "1.15.8"
+  UV_VERSION: "0.13.6"
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: check the repository settings
+        id: check
+        env:
+          ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          BOUNDARY: ${{ secrets.ROLE_BOUNDARY_ARN }}
+        run: bash scripts/preflight.sh
+
+  # No AWS credentials here: this is where third-party packages run.
+  build:
+    needs: preflight
+    if: needs.preflight.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: build the Lambda package
+        run: uv run --project api python api/scripts/build_lambda.py
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+      - name: build the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lambda-zip
+          path: api/dist/lambda.zip
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-dist
+          path: web/dist
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    needs: [preflight, build]
+    if: needs.preflight.outputs.enabled == 'true'
+    # Native arm64: the cut-out image is built for Lambda on arm64.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lambda-zip
+          path: api/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-dist
+          path: web/dist
+      - id: aws
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+      - name: what GitHub says this job is (the deploy role's trust policy must match)
+        if: failure() && steps.aws.outcome == 'failure'
+        run: |
+          # Prints the token's claims only, never the token.
+          curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            | python3 -c 'import sys,json,base64; p=json.load(sys.stdin)["value"].split(".")[1]; c=json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4))); print(json.dumps({k:c.get(k) for k in ("sub","aud","ref")}, indent=2))'
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          driver: docker
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform init
+        working-directory: infra/envs/prod
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=${STATE_BUCKET}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true"
+      # Pushed here once the repository exists. On a first deploy this only builds, and the apply pushes.
+      - name: build and push the cut-out image
+        env:
+          SOURCES_HASH: ${{ hashFiles('api/cut/**', 'api/src/**', 'config/models.json') }}
+        run: |
+          [ -n "$SOURCES_HASH" ] || { echo "::error::No cut-out sources found."; exit 1; }
+          export IMAGE_TAG="cut-${SOURCES_HASH:0:16}"
+          echo "IMAGE_TAG=${IMAGE_TAG}" >> "$GITHUB_ENV"
+          REPO_URL="$(aws ecr describe-repositories --repository-names wardrobe-prod-cut \
+            --query 'repositories[0].repositoryUri' --output text 2>/dev/null || true)"
+          REPO_URL="$REPO_URL" bash scripts/push-image.sh
+      - name: terraform plan
+        working-directory: infra/envs/prod
+        env:
+          TF_VAR_role_boundary_arn: ${{ secrets.ROLE_BOUNDARY_ARN }}
+          TF_VAR_alarm_email: ${{ secrets.ALARM_EMAIL }}
+          TF_VAR_lambda_zip_path: ${{ github.workspace }}/api/dist/lambda.zip
+          TF_VAR_app_version: ${{ github.sha }}
+        run: |
+          export TF_VAR_cut_image_tag="$IMAGE_TAG"
+          terraform plan -input=false -out=prod.tfplan
+      - name: delete gate
+        working-directory: infra/envs/prod
+        run: |
+          terraform show -json prod.tfplan > "${RUNNER_TEMP}/plan.json"
+          bash "${GITHUB_WORKSPACE}/scripts/check-plan-deletes.sh" "${RUNNER_TEMP}/plan.json"
+      - name: terraform apply (exactly the saved plan)
+        working-directory: infra/envs/prod
+        run: terraform apply -input=false prod.tfplan
+      - name: outputs
+        working-directory: infra/envs/prod
+        run: |
+          terraform output -json > "${RUNNER_TEMP}/outputs.json"
+          output() { jq -er --arg n "$1" '.[$n].value' "${RUNNER_TEMP}/outputs.json"; }
+          {
+            echo "APP_URL=$(output app_url)"
+            echo "WEB_BUCKET=$(output web_bucket)"
+            echo "DISTRIBUTION_ID=$(output distribution_id)"
+            echo "PRIVATE_PARAM=$(output private_key_param)"
+            echo "KEY_PAIR_ID=$(output key_pair_id)"
+          } >> "$GITHUB_ENV"
+      - name: the image signing key halves match
+        run: bash scripts/check-cdn-key.sh
+      - name: upload the web app
+        run: |
+          TF_OUTPUTS_FILE="${RUNNER_TEMP}/outputs.json" bash scripts/write-web-config.sh
+          bash scripts/upload-web.sh
+      - name: smoke test
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          bash scripts/smoke-test.sh
+          printf '## Wardrobe is deployed\n\n%s\n' "$APP_URL" >> "$GITHUB_STEP_SUMMARY"
