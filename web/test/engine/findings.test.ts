@@ -693,18 +693,18 @@ describe("a preference that cannot be met", () => {
   );
 
   it.each([
-    ["leather loafers", [-5, 3, 20]], ["minimal leather sneakers", [-5, 3, 20]], ["running shoes", [3, 9, 20]],
+    ["leather loafers", -5], ["leather loafers", 3], ["leather loafers", 20],
+    ["minimal leather sneakers", -5], ["minimal leather sneakers", 3], ["minimal leather sneakers", 20],
+    ["running shoes", 3], ["running shoes", 9], ["running shoes", 20],
   ] as const)(
-    "holds the other layering preferences in a large wardrobe with only %s",
-    (shoes, temperatures) => {
+    "holds the other layering preferences in a large wardrobe with only %s at %d degrees",
+    (shoes, tempC) => {
       const wardrobe = randomWardrobe(1, 95, false).filter((g) => g.slot !== "shoes" || g.sub === shoes);
       if (!wardrobe.some((g) => g.slot === "shoes")) wardrobe.push(piece(shoes, "dark brown"));
-      for (const tempC of temperatures) {
-        for (const worn of firstPicks(wardrobe, at("everyday", tempC))) {
-          expect(coatOverBlouson(worn)).toBe(false);
-          expect(wears(worn, "heavy knit sweater") && wears(worn, "sport coat")).toBe(false);
-          if (tempC >= 18) expect(worn.some((g) => g.slot === "coat")).toBe(false);
-        }
+      for (const worn of firstPicks(wardrobe, at("everyday", tempC))) {
+        expect(coatOverBlouson(worn)).toBe(false);
+        expect(wears(worn, "heavy knit sweater") && wears(worn, "sport coat")).toBe(false);
+        if (tempC >= 18) expect(worn.some((g) => g.slot === "coat")).toBe(false);
       }
     },
   );

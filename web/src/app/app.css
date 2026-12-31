@@ -30,6 +30,10 @@
   border-radius: var(--radius-card); background: var(--raised); box-shadow: var(--shadow); font-size: 15px;
 }
 .update p { flex: 1; }
+/* On phones it leaves the account button in the corner free. */
+@media (max-width: 899.98px) {
+  .update { left: var(--space-3); right: calc(var(--target) + 2 * var(--space-3)); width: auto; translate: none; }
+}
 
 @media (min-width: 900px) {
   .shell { display: grid; grid-template-columns: 96px minmax(0, 1fr); }

@@ -8,13 +8,17 @@ export function registerServiceWorker(onUpdate: (reload: () => void) => void): v
       worker.postMessage({ type: "SKIP_WAITING" });
     });
   const start = async () => {
+    // The first worker replaces nothing. It has to be known now: by the time the page hears that it is installed, it
+    // may already have taken over the page.
+    let replaces = !!navigator.serviceWorker.controller;
     const registration = await navigator.serviceWorker.register("/sw.js");
-    // The very first install has nothing to replace.
-    if (registration.waiting && navigator.serviceWorker.controller) offer(registration.waiting);
+    if (registration.waiting && replaces) offer(registration.waiting);
     registration.addEventListener("updatefound", () => {
       const worker = registration.installing;
+      const update = replaces;
+      replaces = true;
       worker?.addEventListener("statechange", () => {
-        if (worker.state === "installed" && navigator.serviceWorker.controller) offer(worker);
+        if (worker.state === "installed" && update) offer(worker);
       });
     });
     document.addEventListener("visibilitychange", () => {
