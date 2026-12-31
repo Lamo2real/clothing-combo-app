@@ -16,7 +16,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: url, trace: "retain-on-failure", contextOptions: { reducedMotion: "reduce" } },
+  // A step that hangs fails by its own name, long before the whole test runs out of time.
+  use: { baseURL: url, actionTimeout: 15_000, navigationTimeout: 30_000, trace: "retain-on-failure", contextOptions: { reducedMotion: "reduce" } },
   projects: [
     { name: "chromium-desktop", use: { ...devices["Desktop Chrome"], ...chromium } },
     { name: "chromium-phone", use: { ...devices["Pixel 7"], ...chromium } },
