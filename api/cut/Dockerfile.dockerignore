@@ -1,0 +1,7 @@
+# Used instead of api/.dockerignore for this Dockerfile. Only what the image copies is sent.
+*
+!src/wardrobe_api
+!cut/src/wardrobe_cut
+!cut/requirements.txt
+!cut/fetch_weights.py
+**/__pycache__

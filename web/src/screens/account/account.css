@@ -1,0 +1,67 @@
+.acct-problem { color: var(--danger); font-size: 15px; line-height: 22px; }
+.acct-consent { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--target); padding: var(--space-2) 0; font-size: 15px; line-height: 22px; cursor: pointer; }
+.acct-consent input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.acct-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* Signing in: the sunset above, the calm form below. */
+.acct-auth { display: flex; flex-direction: column; min-height: 100svh; }
+.acct-auth__sky { display: flex; justify-content: center; align-items: flex-end; height: clamp(150px, 26svh, 280px); flex: none; background: var(--sky); }
+.acct-auth__sky svg { width: auto; height: 88%; fill: var(--bg); }
+/* In daylight the form is dark against the pale sky. */
+:root[data-theme="linen"] .acct-auth__sky svg { fill: var(--accent); }
+.acct-auth__panel { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; max-width: 440px; margin: 0 auto; padding: var(--space-5) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom)); }
+.acct-auth__panel h1:focus { outline: none; }
+.acct-auth form { display: flex; flex-direction: column; gap: var(--space-3); }
+.acct-auth__links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); margin: 0 calc(-1 * var(--space-3)); }
+.acct-auth__legal { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
+.acct-auth__legal .btn { font-weight: 500; font-size: 15px; text-decoration: underline; }
+.acct-password { display: flex; flex-direction: column; align-items: flex-end; }
+.acct-password .field { align-self: stretch; }
+.acct-password__show { min-height: var(--target); padding: 0 var(--space-1); border: 0; background: none; color: var(--dusk); font-size: 15px; border-radius: var(--radius-chip); }
+.acct-password__show[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+@media (min-width: 900px) {
+  .acct-auth { display: grid; grid-template-columns: minmax(0, 3fr) minmax(440px, 2fr); }
+  .acct-auth__sky { height: auto; min-height: 100svh; position: sticky; top: 0; }
+  .acct-auth__sky svg { height: 56%; margin-bottom: 14svh; }
+  .acct-auth__panel { align-self: center; }
+}
+
+/* Onboarding */
+.acct-styles { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.acct-styles__card {
+  position: relative; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4);
+  border: 1.5px solid var(--control); border-radius: var(--radius-card); background: var(--surface); cursor: pointer;
+}
+.acct-styles__card input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.acct-styles__card:has(input:checked) { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.acct-styles__card:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.acct-styles__swatches { display: flex; height: 40px; overflow: hidden; border-radius: var(--radius-chip); margin-bottom: var(--space-2); }
+.acct-styles__swatches span { flex: 1; }
+.acct-styles__name { padding-right: var(--space-6); }
+.acct-styles__tick {
+  position: absolute; right: var(--space-4); top: 68px; display: none; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+}
+.acct-styles__card:has(input:checked) .acct-styles__tick { display: grid; }
+.acct-how { display: flex; flex-direction: column; gap: var(--space-5); margin: 0; padding: var(--space-4) 0; list-style: none; }
+.acct-how li { display: flex; gap: var(--space-4); }
+.acct-how .icon { color: var(--brass); }
+.acct-how h2 { font: 600 17px/26px var(--font-ui); }
+
+/* Settings */
+.settings { gap: var(--space-6); }
+.settings section { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.settings__delete { align-self: center; margin-top: var(--space-5); }
+.settings__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings a.btn { text-decoration: none; color: inherit; }
+.acct-pick { display: flex; flex-direction: column; gap: var(--space-1); }
+.acct-pick label { font-size: 15px; line-height: 22px; font-weight: 500; }
+.acct-pick select {
+  width: 100%; min-height: 48px; padding: 0 var(--space-3); border: 1.5px solid var(--control); border-radius: var(--radius-card);
+  background: var(--surface); color: var(--text); font-size: 16px;
+}
+
+.acct-legal { display: flex; flex-direction: column; gap: var(--space-2); font-size: 15px; line-height: 22px; }
+.acct-legal h3 { font: 600 16px/22px var(--font-ui); margin-top: var(--space-3); }
+.acct-legal ul { margin: 0; padding-left: var(--space-5); }
+.acct-legal__draft { padding: var(--space-3); border-radius: var(--radius-card); border: 1.5px solid var(--brass); color: var(--brass); font-weight: 600; }
