@@ -27,7 +27,9 @@ mannequin-3d wins on geometry and textures.
 - Units are metres, the mannequin faces +Z, feet at y = 0. "Left" always means the wearer's left.
 - Atlas: `u` is the angle around the segment, `v` the height, sRGB, WebP, straight alpha. 1024 px for torso and legs,
   512 for shoes, 256 for belt, watch and the thumbnail.
-- The mannequin is generated in code. A licensed human mesh may replace it behind the same body-grid interface.
+- The body grid every garment is cut from is code (`scene/body.ts`). What is seen is a CC0 human mesh fitted to it
+  (`body-mesh.bin`, sources in `docs/THIRD-PARTY.md`). Only the first outfit waits for that file, at most 4 s, with the flat
+  view on screen; if it fails, the mannequin built in code is worn for that session.
 - Colours stay true: a garment lit in the scene must still be recognisable as its photographed colour.
 - Idle draws zero frames.
 
@@ -112,8 +114,8 @@ Repository secrets: `AWS_DEPLOY_ROLE_ARN`, `ROLE_BOUNDARY_ARN`, `ALARM_EMAIL` (o
 
 ## 6. Web app (`web/src`)
 
-React 19, no router or state library. Look and motion: `docs/research/visual-direction.md`. Its two web fonts wait for the
-owner's approval: until then the font tokens use system faces, and nothing loads from another site.
+React 19, no router or state library. Look and motion: `docs/research/visual-direction.md`. Text uses the device's
+own faces; nothing loads from another site.
 
 | Folder | What |
 |---|---|

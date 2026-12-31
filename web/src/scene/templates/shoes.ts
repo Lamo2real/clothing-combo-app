@@ -1,10 +1,12 @@
-// Four lasts: loafer, lace-up, boot and sneaker. A pair is built from one shape and its mirror, so the
-// outer side of the atlas is on the outside of both shoes.
+// Four shoes on one last: loafer, lace-up, boot and sneaker. The last's curves (toe shape, vamp, topline,
+// cross sections, heel and welt) are measured from CC0 shoes (shoe-last.ts). A pair is built from one shape
+// and its mirror, so the outer side of the atlas is on the outside of both shoes.
 import { RadiusGrid, bodyGrid, legAxis, segCoords, segPoint } from "../body";
 import type { SceneGarment } from "../../shared/scene";
-import { PI, TAU, angDiff, bump, lerp, smoothstep, sub, table, type V3 } from "./math";
+import { PI, TAU, angDiff, lerp, smoothstep, sub, table, type V3 } from "./math";
 import { Builder, Group, WHITE, type Hidden, type Rgb, type Vtx } from "./mesh";
 import { Stack, segCode, type Region } from "./layers";
+import { BEND, HEEL_BREAST, NX, NY, PLAN, TOPLINE, VAMP, WELT } from "./shoe-last";
 import { shoeKind, type ShoeKind } from "./styles";
 import type { Built } from "./tops";
 
@@ -16,28 +18,71 @@ const ANKLE: V3 = [0.108, 0, -0.026];
 export const shoeRegions: Region[] = [{ seg: "legL", u0: 0, v0: 0, u1: 1, v1: 1, top: 0, bottom: 1 }];
 
 interface Last {
-  /** half-width, top of the upper and top of the sole, all along t from heel (0) to toe (1). */
+  /** All along t from heel (0) to toe (1): half-width, middle line, top of the upper, top and bottom of the sole. */
   w(t: number): number;
+  mid(t: number): number;
   h(t: number): number;
   sole(t: number): number;
   ground(t: number): number;
+  /** Exponents of the cross section. */
+  nx(t: number): number;
+  ny(t: number): number;
+  /** How far the welt stands out, and where the separate heel ends (0: a flat cup sole). */
+  welt: number;
+  heel: number;
   opening: { z: number; rz: number; rx: number };
 }
 
+interface Build {
+  /** Half-width at the ball, height of the collar, and the share of the reference vamp's height. */
+  width: number;
+  top: number;
+  vamp: number;
+  /** Feather line above the floor at the heel and at the forepart, sole thickness above the heel block, lift of the toe. */
+  heelUp: number;
+  foreUp: number;
+  thick: number;
+  spring: number;
+  welt: number;
+}
+
+const BUILDS: Record<ShoeKind, Build> = {
+  oxford: { width: 0.0465, top: 0.099, vamp: 0.93, heelUp: 0.03, foreUp: 0.013, thick: 0.01, spring: 0.008, welt: WELT * 0.65 },
+  derby: { width: 0.047, top: 0.099, vamp: 0.96, heelUp: 0.03, foreUp: 0.0135, thick: 0.0105, spring: 0.008, welt: WELT * 0.72 },
+  loafer: { width: 0.0465, top: 0.091, vamp: 0.88, heelUp: 0.025, foreUp: 0.0105, thick: 0.008, spring: 0.007, welt: WELT * 0.5 },
+  chelsea: { width: 0.047, top: 0.098, vamp: 0.95, heelUp: 0.033, foreUp: 0.0135, thick: 0.0105, spring: 0.009, welt: WELT * 0.65 },
+  chukka: { width: 0.048, top: 0.098, vamp: 0.98, heelUp: 0.03, foreUp: 0.0155, thick: 0.0125, spring: 0.008, welt: WELT * 0.72 },
+  sneaker: { width: 0.048, top: 0.096, vamp: 0.95, heelUp: 0.03, foreUp: 0.022, thick: 0, spring: 0.011, welt: 0.0024 },
+  runner: { width: 0.05, top: 0.097, vamp: 0.98, heelUp: 0.04, foreUp: 0.026, thick: 0, spring: 0.015, welt: 0.003 },
+};
+
 export function lastOf(kind: ShoeKind): Last {
-  const sporty = kind === "sneaker" || kind === "runner";
-  const toe = kind === "oxford" || kind === "derby" || kind === "chelsea" ? 0.028 : sporty ? 0.042 : 0.033;
-  const low = kind === "loafer" ? -0.008 : 0;
-  const welt = sporty ? 0.001 : 0;
+  const b = BUILDS[kind];
+  const sporty = b.thick === 0;
+  const spring = (t: number) => b.spring * smoothstep(0.7, 1, t) ** 2;
+  const flat = (t: number) => sporty
+    ? lerp(b.heelUp, b.foreUp, smoothstep(0.2, 0.7, t))
+    : lerp(b.heelUp, b.foreUp, smoothstep(0.24, 0.56, t));
+  const sole = (t: number) => flat(t) + spring(t);
+  // Behind the instep the collar and tongue are the measured topline; ahead of it the vamp falls to the toe.
+  const from = 0.42;
+  const rise = (b.top * table(TOPLINE, from) - sole(from)) / table(VAMP, from);
+  const behind = (t: number) => b.top * table([[0, 0.6], ...TOPLINE], t);
+  const ahead = (t: number) => sole(t) + rise * table([...VAMP, [1, 0.13]], t) * lerp(1, b.vamp, smoothstep(from, 0.6, t));
   return {
-    w: (t) => table([[0, 0.012], [0.008, 0.022], [0.025, 0.0315], [0.05, 0.0375], [0.085, 0.042], [0.22, 0.045], [0.42, 0.043], [0.6, sporty ? 0.053 : 0.051], [0.74, sporty ? 0.0535 : 0.0505], [0.86, sporty ? 0.048 : 0.043 + welt], [0.94, toe], [0.985, toe * 0.62], [1, 0.012]], t),
-    h: (t) => table([[0, 0.066], [0.04, 0.083], [0.12, 0.086], [0.24, 0.083], [0.36, 0.099 + low], [0.47, 0.089 + low * 1.5], [0.6, 0.069 + low], [0.74, sporty ? 0.056 : 0.049 + low * 0.5], [0.87, sporty ? 0.052 : 0.039], [0.95, sporty ? 0.045 : 0.031], [1, 0.022]], t),
-    sole: (t) => sporty
-      ? lerp(kind === "runner" ? 0.04 : 0.033, kind === "runner" ? 0.028 : 0.027, smoothstep(0.2, 0.7, t))
-      : lerp(0.024, kind === "loafer" ? 0.0095 : 0.012, smoothstep(0.25, 0.29, t)),
-    ground: (t) => (sporty ? 0.011 * smoothstep(0.76, 1, t) ** 2 + 0.003 * smoothstep(0.1, 0, t) : 0.007 * bump(t - 0.4, 0.085) + 0.005 * smoothstep(0.8, 1, t) ** 2),
+    // The heel is fuller than the reference's, to go round the mannequin's ankle; both ends close round.
+    w: (t) => b.width * table([[0, 0.24], ...PLAN, [1, 0.14]], t) ** lerp(0.45, 1, smoothstep(0.3, 0.66, t)),
+    mid: (t) => -0.0042 * table(BEND, t),
+    h: (t) => (t <= from ? behind(t) : ahead(t)),
+    sole,
+    // Under the waist the sole lifts clear of the floor, between the heel and the ball.
+    ground: (t) => (sporty ? spring(t) + 0.002 * smoothstep(0.1, 0, t) : spring(t) + Math.max(0, flat(t) - lerp(b.thick, b.foreUp, smoothstep(0.35, 0.56, t)))),
+    nx: (t) => table(NX, t) + (sporty ? 0.15 : 0),
+    ny: (t) => table(NY, t),
+    welt: b.welt,
+    heel: sporty ? 0 : HEEL_BREAST,
     // Close round the ankle: a gap wider than a finger shows as a black hole. A loafer is cut longer in front.
-    opening: kind === "loafer" ? { z: 0.008, rz: 0.052, rx: 0.038 } : { z: 0.001, rz: 0.044, rx: 0.037 },
+    opening: kind === "loafer" ? { z: 0.007, rz: 0.051, rx: 0.036 } : { z: 0.001, rz: 0.044, rx: 0.036 },
   };
 }
 
@@ -50,12 +95,17 @@ function world(side: number, x: number, y: number, z: number): V3 {
   return [side * (ANKLE[0] + x * c + z * s), y, ANKLE[2] - x * s + z * c];
 }
 
-const NX = 2.7, NY = 2.3;
 /** A point of the upper: psi = 0 at the outer sole edge, PI/2 on top, PI at the inner edge. */
 export function upperAt(last: Last, t: number, psi: number, lift = 0): [number, number, number] {
   const c = Math.cos(psi), s = Math.abs(Math.sin(psi));
   const w = last.w(t) + lift, sole = last.sole(t), h = last.h(t) + lift;
-  return [w * Math.sign(c) * Math.abs(c) ** (2 / NX), sole + (h - sole) * s ** (2 / NY), zOf(t)];
+  return [last.mid(t) + w * Math.sign(c) * Math.abs(c) ** (2 / last.nx(t)), sole + (h - sole) * s ** (2 / last.ny(t)), zOf(t)];
+}
+
+/** Height of the upper over a point of the floor plan; 0 outside it. */
+function heightAt(last: Last, x: number, t: number): number {
+  const u = Math.abs(x - last.mid(t)) / last.w(t);
+  return u >= 1 ? 0 : last.sole(t) + (last.h(t) - last.sole(t)) * (1 - u ** last.nx(t)) ** (1 / last.ny(t));
 }
 
 export interface ShoeColours { sole: Rgb; lace: Rgb; trim: Rgb; lining: Rgb; metal: Rgb; skin: Rgb }
@@ -85,7 +135,7 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
     };
 
     // ---- upper, with the opening the ankle goes into
-    const K = Math.round(36 * detail), N = 2 * Math.round(11 * detail);
+    const K = Math.round(32 * detail), N = 2 * Math.round(11 * detail);
     const rows: Vtx[][] = Array.from({ length: K + 1 }, (_, i) => {
       // Stations crowd at the heel and toe, where the outline turns.
       const f = i / K, t = f - 0.11 * Math.sin(TAU * f) / TAU * 3;
@@ -122,9 +172,8 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
       const p = local(i, j);
       const a = p[0] / o.rx, c = (p[2] - o.z) / o.rz, l = Math.hypot(a, c) || 1;
       const x = (a / l) * o.rx, z = o.z + (c / l) * o.rz;
-      const t = tOf(z), w = last.w(t), sole = last.sole(t);
-      const cos = Math.min(0.999, (Math.abs(x) / w) ** (NX / 2));
-      const y = sole + (last.h(t) - sole) * Math.sqrt(1 - cos * cos) ** (2 / NY);
+      const t = tOf(z), mid = last.mid(t);
+      const y = heightAt(last, mid + Math.max(-0.999, Math.min(0.999, (x - mid) / last.w(t))) * last.w(t), t);
       b.move(rows[i]![j]!.p, at(x, y, z));
       loop.push(rows[i]![j]!);
       loopLocal.push([x, y, z]);
@@ -171,99 +220,192 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
       for (let j = 0; j <= N; j++) b.facing(mid, row[j]!, row[(j + 1) % (N + 1)]!, sub(at(0, 0.04, TOE_Z * dir + 0), at(0, 0.04, 0)), Group.Cloth, WHITE);
     }
 
-    // ---- sole
+    // ---- sole: its edge, a groove, the welt's lip; on a sneaker a cup with a tread line
+    const sporty = !last.heel;
+    const shade = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
+    const M = Math.round(21 * detail);
     const outline: [number, number][] = [];
-    const M = Math.round(26 * detail);
     for (let i = 0; i <= M; i++) outline.push([1, 0.5 - 0.5 * Math.cos((PI * i) / M)]);
     for (let i = M; i >= 0; i--) outline.push([-1, 0.5 - 0.5 * Math.cos((PI * i) / M)]);
-    const welt = kind === "sneaker" || kind === "runner" ? 0.0028 : 0.0026;
+    const rim = (s: number, t: number, grow: number, y: number, ao: number) => {
+      const end = t < 1e-4 ? -0.0035 : t > 1 - 1e-4 ? 0.0022 : 0;
+      return vtx([last.mid(t) + s * (last.w(t) + grow), y, zOf(t) + end], t, 0.98, ao);
+    };
     const edge = (grow: number, y: (t: number) => number, ao: number) => {
-      const r = outline.map(([s, t]) => {
-        const end = t < 1e-4 ? -0.0035 : t > 1 - 1e-4 ? 0.0022 : 0;
-        return vtx([s * (last.w(t) + grow), y(t), zOf(t) + end], t, 0.98, ao);
-      });
+      const r = outline.map(([s, t]) => rim(s, t, grow, y(t), ao));
       r.push(r[0]!);
       return r;
     };
-    const wall = [
-      edge(welt - 0.005, (t) => last.ground(t), 0.6),
-      edge(welt, (t) => last.ground(t) + 0.004, 0.85),
-      edge(welt + 0.0006, (t) => (last.ground(t) + last.sole(t)) / 2, 1),
-      edge(welt, (t) => last.sole(t) - 0.002, 1),
-      edge(welt - 0.002, (t) => last.sole(t) + 0.0025, 1),
-      edge(-0.004, (t) => last.sole(t) + 0.0035, 0.55),
-    ];
-    b.surface(wall, (p) => sub(p, at(0, p[1], Math.max(HEEL_Z + 0.03, Math.min(TOE_Z - 0.04, (p[2] - ANKLE[2]) / Math.cos(YAW))))), Group.Detail, colours.sole);
-    const bottom = wall[0]!;
-    for (let i = 0; i < M; i++) {
-      const a = bottom[i]!, c = bottom[i + 1]!, d = bottom[2 * M + 1 - i]!, e = bottom[2 * M - i]!;
-      b.facing(a, c, e, [0, -1, 0], Group.Detail, colours.sole);
-      b.facing(a, e, d, [0, -1, 0], Group.Detail, colours.sole);
+    const axis = (p: V3): V3 => sub(p, at(0, p[1], Math.max(HEEL_Z + 0.03, Math.min(TOE_Z - 0.04, (p[2] - ANKLE[2]) / Math.cos(YAW)))));
+    const welt = last.welt, low = (t: number) => last.ground(t), high = (t: number) => last.sole(t);
+    const between = (k: number) => (t: number) => lerp(low(t), high(t), k);
+    const wall = sporty
+      ? [
+        edge(welt - 0.005, low, 0.6), edge(welt, (t) => low(t) + 0.0035, 0.9), edge(welt - 0.0008, between(0.28), 0.6),
+        edge(welt + 0.0004, between(0.4), 1), edge(welt, (t) => high(t) - 0.0025, 1), edge(welt - 0.0022, (t) => high(t) + 0.002, 1),
+        edge(-0.004, (t) => high(t) + 0.003, 0.55),
+      ]
+      : [
+        edge(welt - 0.0022, low, 0.55), edge(welt, (t) => low(t) + 0.0018, 0.9), edge(welt, (t) => Math.max(low(t) + 0.0025, high(t) - 0.0042), 1),
+        edge(welt - 0.0015, (t) => high(t) - 0.0027, 0.4), edge(welt + 0.0002, (t) => high(t) - 0.0008, 1.25), edge(-0.003, (t) => high(t) + 0.0018, 0.5),
+      ];
+    if (sporty) {
+      // The tread's own strip, a shade darker than the cup above it.
+      b.surface(wall.slice(0, 3), axis, Group.Detail, shade(colours.sole, 0.45));
+      b.surface(wall.slice(2), axis, Group.Detail, colours.sole);
+    } else b.surface(wall, axis, Group.Detail, colours.sole);
+    const under = (ring: Vtx[], count: number, colour: Rgb) => {
+      const n = ring.length - 2;
+      for (let i = 0; i < count; i++) {
+        const a = ring[i]!, c = ring[i + 1]!, d = ring[n - i]!, e = ring[n - i - 1] ?? ring[n - i]!;
+        b.facing(a, c, e, [0, -1, 0], Group.Detail, colour);
+        b.facing(a, e, d, [0, -1, 0], Group.Detail, colour);
+      }
+    };
+    under(wall[0]!, M, shade(colours.sole, sporty ? 0.35 : 0.8));
+
+    // ---- the heel, a block of its own under the back of the sole, with a top lift
+    if (last.heel) {
+      const H = Math.round(6 * detail);
+      const half: [number, number][] = Array.from({ length: H + 1 }, (_, i) => [1, last.heel * (1 - Math.cos((PI * i) / (2 * H)))]);
+      // From the breast on the inner side, round the back, to the breast on the outer side.
+      const round: [number, number][] = [...half.map(([, t]) => [-1, t] as [number, number]).reverse(), ...half];
+      // The breast slopes back toward the floor: upright and flat, it mirrored the low sun as a pale patch.
+      const under0 = low(last.heel) + 0.0012;
+      const ring = (grow: number, y: (t: number) => number, ao: number) =>
+        round.map(([s, t]) => rim(s, t * (1 - 0.14 * Math.max(0, 1 - y(t) / under0)), grow, y(t), ao));
+      const top = (t: number) => low(t) + 0.0012;
+      const levels = [
+        ring(welt - 0.0008, top, 0.9), ring(welt - 0.0022, (t) => low(t) - 0.001, 0.35), ring(welt - 0.0006, (t) => low(t) - 0.0028, 1),
+        ring(welt - 0.0012, () => 0.0048, 0.45), ring(welt - 0.0012, () => 0.0036, 1), ring(welt - 0.0024, () => 0, 0.7),
+      ];
+      const lift = shade(colours.sole, 0.5);
+      b.surface(levels.slice(0, 4), axis, Group.Detail, colours.sole);
+      b.surface(levels.slice(3), axis, Group.Detail, lift);
+      const ahead = sub(at(0, 0, 1), at(0, 0, 0));
+      // Its front face has its own corners, or the light bends round them from the sides.
+      const corner = (v: Vtx) => b.vtx(b.at(v.p), v.u, v.v, v.s, v.t, -1, 0, 0, 0.55);
+      const face = levels.map((r) => [corner(r[0]!), corner(r[r.length - 1]!)] as const);
+      for (let i = 0; i + 1 < face.length; i++) {
+        const [a, c] = face[i]!, [d, e] = face[i + 1]!;
+        b.facing(a, c, e, ahead, Group.Detail, i < 3 ? colours.sole : lift);
+        b.facing(a, e, d, ahead, Group.Detail, i < 3 ? colours.sole : lift);
+      }
+      const base = levels[levels.length - 1]!;
+      for (let i = 0; i < H; i++) {
+        const a = base[i]!, c = base[i + 1]!, d = base[base.length - 1 - i]!, e = base[base.length - 2 - i]!;
+        b.facing(a, c, e, [0, -1, 0], Group.Detail, lift);
+        b.facing(a, e, d, [0, -1, 0], Group.Detail, lift);
+      }
     }
 
     // ---- details
-    const line = (pts: [number, number][], lift: number, r: number, group: Group, colour: Rgb) =>
-      b.tube(pts.map(([t, psi]) => at(...upperAt(last, t, psi, lift))), r, 6, group, colour, [pts[0]![0], 0.5]);
+    const dark = (k: number): Rgb => shade(colours.trim, k);
+    const line = (pts: [number, number][], lift: number, r: number, group: Group, colour: Rgb, sides = 4) =>
+      b.tube(pts.map(([t, psi]) => at(...upperAt(last, t, psi, lift))), r, sides, group, colour, [pts[0]![0], pts[0]![1] / PI]);
+    /** A seam on both sides of the shoe, mirrored over the top. */
+    const both = (pts: [number, number][], lift: number, r: number, colour: Rgb) => {
+      // Bent once between each pair of points, so that a curve does not show as a zigzag.
+      const soft = pts.flatMap((p, i): [number, number][] => {
+        const q = pts[i + 1];
+        if (!q) return [p];
+        const o = pts[i - 1] ?? p, n = pts[i + 2] ?? q;
+        const mid = (k: 0 | 1) => (9 * (p[k] + q[k]) - o[k] - n[k]) / 16;
+        return [p, [mid(0), mid(1)]];
+      });
+      for (const s of [1, -1]) line(soft.map(([t, a]) => [t, PI / 2 + s * a]), lift, r, Group.Detail, colour, 3);
+    };
     const strip = (t0: number, t1: number, psi0: number, psi1: number, lift: number, group: Group = Group.Cloth, colour: Rgb = WHITE) => {
-      const cells = Array.from({ length: 7 }, (_, i) => {
-        const t = lerp(t0, t1, i / 6);
-        return Array.from({ length: 13 }, (_, j) => {
-          const rim = i === 0 || i === 6 || j === 0 || j === 12;
-          return up(t, lerp(psi0, psi1, j / 12), rim ? 0.0004 : lift, rim ? 0.72 : 1);
+      // Across the whole shoe (a saddle, a heel tab) it needs more points than down one side.
+      const n = psi1 - psi0 > 1.5 ? 12 : 6;
+      const cells = Array.from({ length: 6 }, (_, i) => {
+        const t = lerp(t0, t1, i / 5);
+        return Array.from({ length: n + 1 }, (_, j) => {
+          const rim = i === 0 || i === 5 || j === 0 || j === n;
+          return up(t, lerp(psi0, psi1, j / n), rim ? 0.0002 : lift, rim ? 0.62 : 1);
         });
       });
       b.surface(cells, centre, group, colour);
     };
-    const laces = (t0: number, t1: number, n: number, half: number, colour: Rgb) => {
+    /** Eyelets in two rows, the lace through them in straight bars or crosses, and the bow. */
+    const laces = (t0: number, t1: number, n: number, half: number, colour: Rgb, cross: boolean) => {
+      const eye = (i: number, s: number): [number, number] => [lerp(t0, t1, i / (n - 1)), PI / 2 + s * half];
       for (let i = 0; i < n; i++) {
-        const t = lerp(t0, t1, i / (n - 1)), t2 = lerp(t0, t1, Math.min(n - 1, i + 1) / (n - 1));
-        for (const [a, c] of [[-half, half], [half, -half]] as const) {
-          line([[t, PI / 2 + a], [(t + t2) / 2, PI / 2], [i === n - 1 ? t : t2, PI / 2 + c]], 0.0042, 0.0019, Group.Detail, colour);
+        for (const s of [1, -1]) {
+          const p = at(...upperAt(last, ...eye(i, s), 0.0028));
+          b.disc(p, sub(at(...upperAt(last, ...eye(i, s), 0.01)), p), 0.0029, 0.0016, 6, Group.Metal, shade(colours.metal, 0.55));
         }
+        const bar = (from: [number, number], to: [number, number], lift: number) =>
+          line([from, [(from[0] + to[0]) / 2, PI / 2], to], lift, 0.0017, Group.Detail, colour);
+        if (cross && i + 1 < n) {
+          bar(eye(i, 1), eye(i + 1, -1), 0.0046);
+          bar(eye(i, -1), eye(i + 1, 1), 0.0052);
+        } else bar(eye(i, -1), eye(i, 1), 0.0046);
       }
-      // The bow.
+      // A small flat bow at the top eyelets: two loops lying out to the sides, two ends falling forward.
       for (const s of [1, -1]) {
-        line([[t0, PI / 2], [t0 - 0.028, PI / 2 + s * 0.42], [t0 + 0.004, PI / 2 + s * 0.6], [t0 + 0.012, PI / 2 + s * 0.12]], 0.007, 0.002, Group.Detail, colour);
-        line([[t0, PI / 2], [t0 + 0.04, PI / 2 + s * 0.3], [t0 + 0.085, PI / 2 + s * 0.5]], 0.0058, 0.0018, Group.Detail, colour);
+        const y = (t: number, a: number): [number, number] => [t, PI / 2 + s * a];
+        line([y(t0, 0), y(t0 - 0.022, 0.3), y(t0 - 0.012, 0.56), y(t0 + 0.012, 0.42), y(t0 + 0.004, 0.06)], 0.0062, 0.0015, Group.Detail, colour);
+        line([y(t0, 0.02), y(t0 + 0.035, 0.24), y(t0 + 0.066, 0.46)], 0.0056, 0.0014, Group.Detail, colour);
       }
+      b.disc(at(...upperAt(last, t0, PI / 2, 0.0045)), [0, 1, 0], 0.0035, 0.003, 6, Group.Detail, colour);
     };
+    // The topline, bound: a clean edge round the mouth.
+    if (loop.length > 3) {
+      b.tube([...loopLocal, loopLocal[0]!].map(([x, y, z]) => at(x, y + 0.0004, z)), sporty ? 0.0024 : 0.0016, 3, Group.Detail, dark(1.1), [0.3, 0.5]);
+    }
 
     if (kind === "loafer") {
-      // Moccasin seam round the apron, and the strap across it.
+      // The apron: one raised seam in a clean U from under the saddle round the toe.
       const seam: [number, number][] = [];
-      for (let i = 0; i <= 8; i++) seam.push([lerp(0.53, 0.82, i / 8), PI / 2 - 0.82 + 0.04 * i / 8]);
+      for (let i = 0; i <= 3; i++) seam.push([lerp(0.6, 0.81, i / 3), PI / 2 - 0.74]);
       for (let i = 1; i < 10; i++) {
         const a = -PI / 2 + (PI * i) / 10;
-        seam.push([0.82 + 0.085 * Math.cos(a), PI / 2 + 0.78 * Math.sin(a)]);
+        seam.push([0.81 + 0.1 * Math.cos(a) ** 0.8, PI / 2 + 0.74 * Math.sin(a)]);
       }
-      for (let i = 8; i >= 0; i--) seam.push([lerp(0.53, 0.82, i / 8), PI / 2 + 0.82 - 0.04 * i / 8]);
-      line(seam, 0.0006, 0.0024, Group.Cloth, WHITE);
-      strip(0.565, 0.655, 0.28, PI - 0.28, 0.0044);
-      line([[0.61, PI / 2 - 0.34], [0.612, PI / 2], [0.61, PI / 2 + 0.34]], 0.0052, 0.0022, Group.Detail, colours.trim);
+      for (let i = 3; i >= 0; i--) seam.push([lerp(0.6, 0.81, i / 3), PI / 2 + 0.74]);
+      line(seam, 0.0006, 0.002, Group.Cloth, WHITE);
+      line(seam, -0.0002, 0.0028, Group.Detail, dark(0.8), 3);
+      // The saddle, down to the welt on both sides, with the slot cut in it.
+      strip(0.53, 0.635, 0.1, PI - 0.1, 0.0036);
+      both([[0.53, 0], [0.532, 0.45], [0.53, 1], [0.53, 1.42]], 0.0012, 0.0009, dark(0.7));
+      both([[0.635, 0], [0.633, 0.45], [0.635, 1], [0.635, 1.42]], 0.0012, 0.0009, dark(0.7));
+      line([[0.584, PI / 2 - 0.3], [0.582, PI / 2], [0.584, PI / 2 + 0.3]], 0.0036, 0.0022, Group.Detail, colours.lining);
+      // The back seam of the heel.
+      both([[0.17, 1.45], [0.15, 0.9], [0.13, 0.4]], 0.0004, 0.0009, dark(0.9));
     }
     if (kind === "oxford" || kind === "derby") {
-      strip(0.47, 0.68, PI / 2 - 0.7, PI / 2 - 0.17, 0.0032);
-      strip(0.47, 0.68, PI / 2 + 0.17, PI / 2 + 0.7, 0.0032);
-      laces(0.505, 0.65, 4, 0.27, colours.lace);
-      if (kind === "oxford") line(Array.from({ length: 13 }, (_, i) => [0.82, 0.12 + ((PI - 0.24) * i) / 12] as [number, number]), 0.0008, 0.0016, Group.Detail, colours.trim);
-      line(Array.from({ length: 9 }, (_, i) => [0.16, 0.14 + ((PI - 0.28) * i) / 8] as [number, number]), 0.0005, 0.0012, Group.Detail, colours.trim);
+      // Two facings over the tongue, each with its stitched edge.
+      strip(0.43, 0.65, PI / 2 - 0.62, PI / 2 - 0.13, 0.0024);
+      strip(0.43, 0.65, PI / 2 + 0.13, PI / 2 + 0.62, 0.0024);
+      strip(0.41, 0.64, PI / 2 - 0.13, PI / 2 + 0.13, 0.0006, Group.Detail, dark(0.55));
+      both([[0.43, 0.13], [0.54, 0.13], [0.65, 0.14]], 0.0026, 0.0009, dark(0.8));
+      laces(0.45, 0.615, 5, 0.25, colours.lace, false);
+      if (kind === "oxford") {
+        // Closed lacing: the quarters run down into one seam, and a straight toe cap.
+        both([[0.65, 0.14], [0.655, 0.6], [0.56, 0.85], [0.36, 1.2], [0.22, 1.45]], 0.0005, 0.001, dark(0.8));
+        line(Array.from({ length: 13 }, (_, i) => [0.82, 0.08 + ((PI - 0.16) * i) / 12] as [number, number]), 0.0006, 0.0012, Group.Detail, dark(0.8), 3);
+              } else {
+        // Open lacing: the quarters lie over the vamp and sweep back to the sole.
+        both([[0.65, 0.15], [0.66, 0.55], [0.62, 0.72], [0.5, 1], [0.42, 1.56]], 0.0012, 0.0016, dark(0.75));
+      }
+      both([[0.17, 1.45], [0.16, 0.9], [0.12, 0.3], [0.1, 0]], 0.0004, 0.0009, dark(0.9));
     }
     if (kind === "sneaker" || kind === "runner") {
-      strip(0.48, 0.7, PI / 2 - 0.6, PI / 2 - 0.16, 0.0036);
-      strip(0.48, 0.7, PI / 2 + 0.16, PI / 2 + 0.6, 0.0036);
-      laces(0.5, 0.68, 5, 0.26, colours.lace);
-      strip(0.02, 0.13, 0.25, PI - 0.25, 0.003, kind === "runner" ? Group.Detail : Group.Cloth, kind === "runner" ? colours.trim : WHITE);
-      // Toe bumper, in the sole's rubber.
-      const bumper = [0.008, 0.02].map((dy) => Array.from({ length: 21 }, (_, i) => {
-        const a = -PI / 2 + (PI * i) / 20;
-        const t = 0.86 + 0.14 * Math.cos(a) ** 0.6;
-        return vtx([Math.sin(a) * (last.w(Math.min(0.985, t)) + 0.0032), last.sole(t) + dy - 0.007, zOf(t) + 0.0012 * Math.cos(a)], t, 0.9);
-      }));
-      b.surface(bumper, centre, Group.Detail, colours.sole);
-      if (kind === "runner") {
-        for (const psi of [0.42, PI - 0.42]) line([[0.2, psi * 1], [0.38, psi < PI / 2 ? 0.75 : PI - 0.75], [0.62, psi < PI / 2 ? 0.3 : PI - 0.3]], 0.0012, 0.0035, Group.Detail, colours.trim);
-      }
+      strip(0.43, 0.7, PI / 2 - 0.6, PI / 2 - 0.15, 0.0026);
+      strip(0.43, 0.7, PI / 2 + 0.15, PI / 2 + 0.6, 0.0026);
+      laces(0.455, 0.67, 5, 0.27, colours.lace, true);
+      // The heel tab, and the seam that sets the toe apart.
+      strip(0.01, 0.12, 0.3, PI - 0.3, 0.0024, kind === "runner" ? Group.Detail : Group.Cloth, kind === "runner" ? colours.trim : WHITE);
+      line(Array.from({ length: 13 }, (_, i) => {
+        const a = -PI / 2 + (PI * i) / 12;
+        return [0.76 + 0.09 * Math.cos(a), PI / 2 + 1.46 * Math.sin(a)] as [number, number];
+      }), 0.0004, 0.0011, Group.Detail, dark(1.1), 3);
+      both([[0.7, 0.62], [0.55, 0.85], [0.34, 0.95], [0.16, 0.75], [0.1, 0.45]], 0.0005, kind === "runner" ? 0.0026 : 0.001, dark(1.1));
     }
+
+    // A chukka's quarters lie over the vamp and run back to the sole.
+    if (kind === "chukka") both([[0.47, 0.06], [0.46, 0.5], [0.39, 0.9], [0.33, 1.56]], 0.0013, 0.0012, dark(0.8));
 
     if (boot) {
       // The shaft round the ankle, over the top of the upper.
@@ -281,18 +423,18 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
         return r;
       };
       const stations: [number, number, number, number, number][] = [
-        [0.058, 0.047, 0.063, 0.007, 0.9], [0.075, 0.0465, 0.06, 0.006, 1], [0.095, 0.043, 0.051, 0.001, 1],
-        [0.12, 0.0425, 0.047, 0, 1], [shaftTop - 0.02, 0.044, 0.048, 0, 1], [shaftTop, 0.0452, 0.0495, 0, 0.95],
+        [0.058, 0.0435, 0.058, 0.005, 0.9], [0.075, 0.043, 0.055, 0.004, 1], [0.095, 0.0405, 0.0485, 0.001, 1],
+        [0.12, 0.0405, 0.046, 0, 1], [shaftTop - 0.02, 0.042, 0.047, 0, 1], [shaftTop, 0.0432, 0.0485, 0, 0.95],
       ];
       const shaft = stations.map(([y, rx, rz, zo, ao]) => ring(y, rx, rz, zo, ao));
       const axis = (p: V3): V3 => sub(p, legAxis(side, p[1]));
       b.surface(shaft, axis);
-      const lip = ring(shaftTop + 0.001, 0.042, 0.046, 0, 0.7), deep = ring(shaftTop - 0.03, 0.04, 0.044, 0, 0.25);
+      const lip = ring(shaftTop + 0.001, 0.04, 0.045, 0, 0.7), deep = ring(shaftTop - 0.03, 0.038, 0.043, 0, 0.25);
       b.surface([shaft[shaft.length - 1]!, lip, deep], axis);
       const onShaft = (y: number, a: number, lift: number): V3 => {
-        const rx = table([[0.058, 0.047], [0.095, 0.043], [0.12, 0.0425], [shaftTop, 0.0452]], y) + lift;
-        const rz = table([[0.058, 0.063], [0.095, 0.051], [0.12, 0.047], [shaftTop, 0.0495]], y) + lift;
-        return at(ankleX(y) + Math.sin(a) * rx, y, ankleZ(y) + Math.cos(a) * rz);
+        const rx = table(stations.map((q) => [q[0], q[1]] as const), y) + lift;
+        const rz = table(stations.map((q) => [q[0], q[2]] as const), y) + lift;
+        return at(ankleX(y) + Math.sin(a) * rx, y, ankleZ(y) + table(stations.map((q) => [q[0], q[3]] as const), y) + Math.cos(a) * rz);
       };
       if (kind === "chelsea") {
         // Elastic gussets at both sides, and the pull tab at the back.
@@ -308,6 +450,8 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
         }
         b.tube([onShaft(shaftTop - 0.025, PI, 0.002), onShaft(shaftTop + 0.016, PI, 0.001), onShaft(shaftTop + 0.016, PI - 0.18, 0.001), onShaft(shaftTop - 0.025, PI - 0.18, 0.002)], 0.0028, 6, Group.Detail, colours.trim);
       } else {
+        // The shaft's edge, bound like the low shoes' mouth.
+        b.tube(Array.from({ length: 21 }, (_, i) => onShaft(shaftTop, (TAU * i) / 20, 0.0006)), 0.0015, 4, Group.Detail, colours.trim);
         for (const y of [0.104, 0.124]) {
           for (const s of [1, -1]) b.disc(onShaft(y, s * 0.3, 0.001), sub(onShaft(y, s * 0.3, 0.02), onShaft(y, s * 0.3, 0)), 0.0042, 0.002, 8, Group.Metal, colours.metal);
           b.tube([onShaft(y, -0.3, 0.003), onShaft(y, 0, 0.005), onShaft(y, 0.3, 0.003)], 0.0019, 6, Group.Detail, colours.lace);
@@ -336,9 +480,7 @@ export function buildShoes(g: SceneGarment, stack: Stack, colours: ShoeColours, 
     const c = Math.cos(YAW), s = Math.sin(YAW);
     const X = wx * side - ANKLE[0], Z = wz - ANKLE[2];
     const x = X * c - Z * s, t = tOf(X * s + Z * c);
-    if (t < 0 || t > 1) return 0;
-    const u = Math.abs(x) / last.w(t);
-    return u >= 1 ? 0 : last.sole(t) + (last.h(t) - last.sole(t)) * (1 - u ** NX) ** (1 / NY);
+    return t < 0 || t > 1 ? 0 : heightAt(last, x, t);
   };
 
   // The ankle runs on down into the shoe: an edge cut in the body above the shoe's mouth would show as teeth.

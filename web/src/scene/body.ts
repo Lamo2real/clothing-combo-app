@@ -1,6 +1,7 @@
 // The tailor's mannequin, built in code, and the body grid every garment is cut from.
 // Units are metres, +Z is the front, feet stand at y = 0, "left" is the wearer's left (+X).
-// A licensed human mesh may replace the mannequin behind `bodyGrid()` (docs/CONTRACTS.md, "3D").
+// The figure that is seen is a human mesh fitted to this body (body-mesh.ts, docs/CONTRACTS.md, "3D"); the
+// one built here stands in when that file cannot be loaded.
 import { BufferAttribute, BufferGeometry } from "three";
 import { PI, TAU, add, addm, clamp, lerp, mix, mul, norm, smoothstep, sub, cross, dot, type V3 } from "./templates/math";
 import {
@@ -556,6 +557,16 @@ function smoothNormals(p: number[], index: number[]): Float32Array {
 }
 
 let mannequin: Mannequin | undefined;
+/**
+ * Puts a loaded figure in the code-built one's place. Refused once a figure is in use: outfits already
+ * built hold it, and one session shows one body.
+ */
+export function wearMannequin(made: Mannequin): boolean {
+  if (mannequin) return false;
+  mannequin = made;
+  return true;
+}
+
 export function buildMannequin(): Mannequin {
   if (mannequin) return mannequin;
   const p = bodyParts();

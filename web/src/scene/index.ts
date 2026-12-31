@@ -6,6 +6,8 @@ import {
 } from "three";
 import type { SceneGarment, SceneHandle, SceneOptions, SwapReport } from "../shared/scene";
 import { AtlasCache, type AtlasSource } from "./atlases";
+import { loadBodyMesh } from "./body-mesh";
+import bodyMeshUrl from "./body-mesh.bin?url";
 import { FOV, mixPose, poseFor, viewWindow, type Area, type Pose } from "./frame";
 import { attachInput } from "./input";
 import { buildLook, lookKey, type Look, type LookPart } from "./look";
@@ -31,6 +33,8 @@ export interface SceneEnv {
   cancelFrame(id: number): void;
   /** Work that can wait for a quiet moment. */
   idle(work: () => void): void;
+  /** Fetches the figure's mesh. It settles either way: without it the code-built body is worn. */
+  loadBody?(tier: Tier): Promise<unknown>;
   /** Lets a frame or a press through in the middle of long work. Without it, work is done in one go. */
   breathe?(): Promise<void>;
   pixelRatio(): number;
@@ -86,6 +90,8 @@ class DressingRoom implements SceneHandle {
   private next: Request | null = null;
   /** An outfit still being built, a slice at a time: `now` finishes it at once. */
   private building: { now(): void; drop(): void } | null = null;
+  /** The body still on its way. Only the first outfit waits for it: nothing is on screen before that. */
+  private bodyComing: Promise<void> | null = null;
   private drawn: Request[] = [];
   private ahead: SceneGarment[][] = [];
   private fetchingAhead = false;
@@ -130,6 +136,14 @@ class DressingRoom implements SceneHandle {
     this.theme = options.theme;
     this.materials = new Materials(this.spec);
     this.atlases = new AtlasCache(env.atlasSource(renderer), (url) => this.materials.forget(url), this.spec.atlasBudget);
+
+    if (env.loadBody) {
+      const arrived = () => {
+        this.bodyComing = null;
+        if (!this.dead) this.fetchAhead();
+      };
+      this.bodyComing = env.loadBody(tier).then(arrived, arrived);
+    }
 
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = 1;
@@ -190,7 +204,8 @@ class DressingRoom implements SceneHandle {
       // An outfit not built ahead takes longer than one task should: the turn starts now, and the
       // clothes are cut in slices between its frames.
       const detail = this.spec.detail;
-      if (!this.env.breathe || !this.shown || !this.visible || this.looks.has(lookKey(list, detail))) return queue();
+      const coming = this.shown ? null : this.bodyComing;
+      if (!coming && (!this.env.breathe || !this.shown || !this.visible || this.looks.has(lookKey(list, detail)))) return queue();
       const job = {
         now: () => {
           this.building = null;
@@ -203,7 +218,8 @@ class DressingRoom implements SceneHandle {
       };
       this.building = job;
       this.invalidate();
-      void this.inSlices(list, () => this.building === job).then((done) => done && job.now(), (error) => {
+      const built = coming ? coming.then(() => this.building === job) : this.inSlices(list, () => this.building === job);
+      void built.then((done) => done && job.now(), (error) => {
         if (this.building !== job) return;
         this.building = null;
         fail(error);
@@ -394,7 +410,8 @@ class DressingRoom implements SceneHandle {
 
   /** Jumps to the end of all motion and answers everyone, without drawing. */
   private finish() {
-    this.building?.now();
+    // An outfit waiting for the mannequin's mesh keeps waiting: built now, it would wear the plain figure all session.
+    if (!this.bodyComing || this.shown) this.building?.now();
     this.turn.settle();
     this.swing.stop();
     if (this.tween) this.pose = poseFor(this.area, this.camera.aspect);
@@ -499,7 +516,7 @@ class DressingRoom implements SceneHandle {
 
   /** Builds the geometry and shaders of the outfits that may come next, one in each quiet moment. */
   private fetchAhead() {
-    if (this.fetchingAhead || !this.ahead.length || this.inMotion) return;
+    if (this.fetchingAhead || !this.ahead.length || this.inMotion || this.bodyComing) return;
     this.fetchingAhead = true;
     this.env.idle(() => {
       this.fetchingAhead = false;
@@ -693,6 +710,7 @@ function browserEnv(): SceneEnv {
     requestFrame: (callback) => requestAnimationFrame(callback),
     cancelFrame: (id) => cancelAnimationFrame(id),
     idle: quiet,
+    loadBody: (tier) => loadBodyMesh(bodyMeshUrl, tier),
     breathe: () => new Promise((done) => setTimeout(done, 0)),
     pixelRatio: () => window.devicePixelRatio || 1,
     page: document,
