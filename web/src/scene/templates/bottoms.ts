@@ -4,6 +4,7 @@ import { RadiusGrid, bodyGrid, legAxis, segCoords, segPoint, torsoZ, type Seg } 
 import type { SceneGarment } from "../../shared/scene";
 import { PI, TAU, angDiff, bump, clamp, lerp, mix, noise3, smoothstep, sub, table, type V3 } from "./math";
 import { Builder, Group, type Hidden, type Rgb, type Vtx } from "./mesh";
+import { foldAt } from "./folds";
 import { GAP, Stack, gridOf, onGrid, pushOut, regionUV, segCode, type Region } from "./layers";
 import { legStyle, type LegStyle } from "./styles";
 import type { Built } from "./tops";
@@ -47,13 +48,11 @@ export function pelvisShape(st: LegStyle, folds = true): RadiusGrid {
   });
 }
 
-function legFold(st: LegStyle, m: number, th: number, side: number): number {
+export function legFold(st: LegStyle, m: number, th: number, side: number): number {
   const at = Math.abs(th);
-  let f = 0;
-  // Behind the knee.
-  f += bump(m - 0.49, 0.04) * bump(at - PI, 0.8) * 0.0024 * Math.sin(m * 135 + 2 * Math.sin(th * 2));
-  // Slight bulge over the knee cap.
-  f += bump(m - 0.515, 0.055) * bump(at, 0.7) * 0.0025;
+  // The measured knee and break follow this pair's own hem.
+  const h = st.hemFront < 0.2 && m < 0.5 ? lerp(0.07, 0.5, (m - st.hemFront) / (0.5 - st.hemFront)) : m;
+  let f = foldAt(`leg${st.cloth}`, side > 0 ? h : h - 0.017, th * side);
   // The break: the front folds where it meets the shoe.
   if (st.break) {
     const y = m - st.hemFront;
@@ -63,18 +62,16 @@ function legFold(st: LegStyle, m: number, th: number, side: number): number {
     // And a shallower second one round the back of the ankle, so that the leg does not end as a pipe.
     f += bump(at - PI, 1.1) * st.break * 0.0045 * bump(y - 0.052 + 0.012 * th * side, 0.02);
   }
-  // Creases across the front of the knee, where trousers have sat.
-  if (!st.jogger) f += bump(m - 0.49, 0.06) * bump(at, 0.95) * 0.0022 * Math.sin((m + 0.018 * th * side) * 150);
   if (st.jogger) f += bump(m - 0.19, 0.05) * 0.005 * Math.sin(m * 135 + th * 3 * side);
-  if (st.jeans) f += bump(m - 0.2, 0.09) * 0.0026 * Math.sin(m * 130 + 1.8 * Math.sin(th * side + m * 9));
-  f += noise3(th * 2.2, m * 13, side * 3) * 0.0007;
-  return f * st.crumple;
+  f += noise3(th * 2.2, m * 13, side * 3) * 0.0004;
+  // Capped: linen creases more than cotton, but a leg never turns lumpy. A stitched seam holds the cloth flat.
+  return f * Math.min(1.2, st.crumple * st.full) * (st.jeans ? 1 - 0.8 * bump(at - PI / 2, 0.22) : 1);
 }
 
 /** How much the back and the front of a leg hang straight from the seat and the belly, by fit. */
 const hang = (st: LegStyle) => (st.jogger ? 0 : smoothstep(0.06, 0.11, st.hemR));
 
-export function legShape(st: LegStyle, side: number, folds = true): RadiusGrid {
+export function legShape(st: LegStyle, side: number, fold: typeof legFold | false = false): RadiusGrid {
   const seg: Seg = side > 0 ? "legL" : "legR";
   const { hull } = bodyGrid();
   return gridOf(seg, (m, th, i, j) => {
@@ -87,7 +84,7 @@ export function legShape(st: LegStyle, side: number, folds = true): RadiusGrid {
     // Cloth leaves the seat and falls past the thigh and the back of the knee instead of tucking in.
     const fall = smoothstep(0.3, 0.74, m) * smoothstep(0.93, 0.83, m);
     r += fall * (0.008 + 0.012 * hang(st)) * bump(Math.abs(th) - PI, 0.85);
-    if (folds) r += legFold(st, m, th, side);
+    if (fold) r += fold(st, m, th, side);
     // A pressed line down the front and the back.
     if (st.crease) {
       const fade = smoothstep(0.9, 0.74, m);
@@ -96,7 +93,7 @@ export function legShape(st: LegStyle, side: number, folds = true): RadiusGrid {
     }
     // Cloth with room in it falls in a few long soft flutes rather than as a stiff pipe.
     // (Kept shallow: any deeper they shade as hard stripes, and the leg looks moulded in rubber.)
-    if (folds) r += 0.0022 * hang(st) * Math.sin(th * 4 + side * 1.9 + m * 3.5) * smoothstep(0.78, 0.45, m) * (1 - bump(th, 0.4) - bump(Math.abs(th) - PI, 0.4));
+    if (fold) r += 0.0022 * hang(st) * Math.sin(th * 4 + side * 1.9 + m * 3.5) * smoothstep(0.78, 0.45, m) * (1 - bump(th, 0.4) - bump(Math.abs(th) - PI, 0.4));
     // Below the knee the whole leg swings a little outward: daylight between the legs, not a slot.
     r += (0.004 + 0.012 * hang(st)) * smoothstep(0.7, 0.2, m) * Math.sin(th) * side;
     return r;
@@ -111,7 +108,7 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
   const regions = legRegions(st);
   const [pelvisR, legLR, legRR] = [regions[0]!, regions[1]!, regions[2]!];
   const pelvis = stack.lay(pelvisShape(st));
-  const legs = [stack.lay(legShape(st, 1)), stack.lay(legShape(st, -1))];
+  const legs = [stack.lay(legShape(st, 1, legFold)), stack.lay(legShape(st, -1, legFold))];
   const outFromAxis = (p: V3): V3 => [p[0], 0, p[2] - torsoZ(p[1])];
 
   // ---- pelvis
@@ -216,9 +213,9 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     }
     // Rows are denser at the knee and at the break.
     const stations: number[] = [];
-    for (let m = LEG_TOP - 0.03; m > 0.62; m -= 0.042 / detail) stations.push(m);
-    for (let m = 0.6; m > 0.4; m -= 0.016 / detail) stations.push(m);
-    for (let m = 0.375; m > st.hemFront + 0.14; m -= 0.042 / detail) stations.push(m);
+    for (let m = LEG_TOP - 0.03; m > 0.62; m -= 0.036 / detail) stations.push(m);
+    for (let m = 0.6; m > 0.4; m -= 0.018 / detail) stations.push(m);
+    for (let m = 0.375; m > st.hemFront + 0.14; m -= 0.036 / detail) stations.push(m);
     const low = Math.max(st.hemFront, st.hemBack);
     while (stations.length && stations[stations.length - 1]! < low + 0.02) stations.pop();
     const last = stations.length ? stations[stations.length - 1]! : LEG_TOP;
@@ -232,7 +229,7 @@ export function buildBottom(g: SceneGarment, stack: Stack, colours: LegColours, 
     /** A pressed crease catches the light on its edge. */
     const pressed = (th: number) => (st.crease ? 1 + 0.14 * bump(angDiff(th, 0), 0.12) - 0.08 * bump(Math.abs(angDiff(th, 0)) - 0.3, 0.13) : 1);
     /** The shade in the folds of the leg (linear light, so it is gentler to the eye than it reads). */
-    const shade = (m: number, th: number) => clamp(-legFold(st, m, th, side) * 45, -0.08, 0.3);
+    const shade = (m: number, th: number) => clamp(-legFold(st, m, th, side) * 38, -0.06, 0.24);
     for (const m of stations) {
       const row = turns.map((th) => vertex(point(m, th), m, th, pressed(th) - shade(m, th) - 0.2 * bump(angDiff(th, -side * PI / 2), 0.8) * smoothstep(0.6, 0.8, m)));
       row[M] = { ...row[M]!, p: row[0]!.p };
