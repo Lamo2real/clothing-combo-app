@@ -1,15 +1,17 @@
-// The dressing room: the mannequin on the wet ground under a dusk sky. Implements SceneHandle
+// The dressing room: the mannequin in a plain studio, over the backdrop the screen paints. Implements SceneHandle
 // (shared/scene.ts). It draws only when something changed: idle is zero frames.
 import {
   Group, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, WebGLRenderer,
-  type BufferGeometry, type Texture,
+  type BufferGeometry, type MeshStandardMaterial, type Texture,
 } from "three";
 import type { SceneGarment, SceneHandle, SceneOptions, SwapReport } from "../shared/scene";
 import { AtlasCache, type AtlasSource } from "./atlases";
+import { loadBodyMesh } from "./body-mesh";
+import bodyMeshUrl from "./body-mesh.bin?url";
 import { FOV, mixPose, poseFor, viewWindow, type Area, type Pose } from "./frame";
 import { attachInput } from "./input";
 import { buildLook, lookKey, type Look, type LookPart } from "./look";
-import { Materials, type Pair } from "./materials";
+import { Materials } from "./materials";
 import { SWAP_AFTER_MS, Swing, Turntable, easeBoth } from "./motion";
 import { Stage, disposeScene, environmentScene, type Theme } from "./stage";
 import { atlasSizeOf, outfitSteps } from "./templates";
@@ -31,6 +33,8 @@ export interface SceneEnv {
   cancelFrame(id: number): void;
   /** Work that can wait for a quiet moment. */
   idle(work: () => void): void;
+  /** Fetches the figure's mesh. It settles either way: without it the code-built body is worn. */
+  loadBody?(tier: Tier): Promise<unknown>;
   /** Lets a frame or a press through in the middle of long work. Without it, work is done in one go. */
   breathe?(): Promise<void>;
   pixelRatio(): number;
@@ -54,7 +58,6 @@ interface Worn {
   part: LookPart;
   garment: SceneGarment;
   mesh: Mesh;
-  mirrored: Mesh | null;
 }
 
 interface Request {
@@ -72,9 +75,7 @@ class DressingRoom implements SceneHandle {
   private camera = new PerspectiveCamera(FOV, 1, 0.1, 30);
   private stage = new Stage();
   private figure = new Group();
-  private mirror = new Group();
   private worn = new Group();
-  private mirrorWorn = new Group();
 
   private tier: Tier;
   private spec: TierSpec;
@@ -86,6 +87,8 @@ class DressingRoom implements SceneHandle {
   private next: Request | null = null;
   /** An outfit still being built, a slice at a time: `now` finishes it at once. */
   private building: { now(): void; drop(): void } | null = null;
+  /** The body still on its way. Only the first outfit waits for it: nothing is on screen before that. */
+  private bodyComing: Promise<void> | null = null;
   private drawn: Request[] = [];
   private ahead: SceneGarment[][] = [];
   private fetchingAhead = false;
@@ -131,6 +134,14 @@ class DressingRoom implements SceneHandle {
     this.materials = new Materials(this.spec);
     this.atlases = new AtlasCache(env.atlasSource(renderer), (url) => this.materials.forget(url), this.spec.atlasBudget);
 
+    if (env.loadBody) {
+      const arrived = () => {
+        this.bodyComing = null;
+        if (!this.dead) this.fetchAhead();
+      };
+      this.bodyComing = env.loadBody(tier).then(arrived, arrived);
+    }
+
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
@@ -138,10 +149,7 @@ class DressingRoom implements SceneHandle {
     renderer.shadowMap.autoUpdate = false;
 
     this.figure.add(this.worn, this.stage.blob);
-    this.mirror.add(this.mirrorWorn);
-    this.mirror.scale.y = -1;
-    this.mirror.visible = this.spec.reflection;
-    this.scene.add(this.stage.group, this.figure, this.mirror);
+    this.scene.add(this.stage.group, this.figure);
     this.light();
     this.listen();
     this.resize();
@@ -190,7 +198,8 @@ class DressingRoom implements SceneHandle {
       // An outfit not built ahead takes longer than one task should: the turn starts now, and the
       // clothes are cut in slices between its frames.
       const detail = this.spec.detail;
-      if (!this.env.breathe || !this.shown || !this.visible || this.looks.has(lookKey(list, detail))) return queue();
+      const coming = this.shown ? null : this.bodyComing;
+      if (!coming && (!this.env.breathe || !this.shown || !this.visible || this.looks.has(lookKey(list, detail)))) return queue();
       const job = {
         now: () => {
           this.building = null;
@@ -203,7 +212,8 @@ class DressingRoom implements SceneHandle {
       };
       this.building = job;
       this.invalidate();
-      void this.inSlices(list, () => this.building === job).then((done) => done && job.now(), (error) => {
+      const built = coming ? coming.then(() => this.building === job) : this.inSlices(list, () => this.building === job);
+      void built.then((done) => done && job.now(), (error) => {
         if (this.building !== job) return;
         this.building = null;
         fail(error);
@@ -361,7 +371,7 @@ class DressingRoom implements SceneHandle {
 
   private draw() {
     const yaw = (this.yaw * Math.PI) / 180;
-    this.figure.rotation.y = this.mirror.rotation.y = yaw;
+    this.figure.rotation.y = yaw;
     this.camera.position.set(0, this.pose.eye, this.pose.distance);
     this.camera.lookAt(0, this.pose.y, 0);
     this.renderer.shadowMap.needsUpdate = this.shadowDirty && this.spec.shadows;
@@ -394,7 +404,8 @@ class DressingRoom implements SceneHandle {
 
   /** Jumps to the end of all motion and answers everyone, without drawing. */
   private finish() {
-    this.building?.now();
+    // An outfit waiting for the mannequin's mesh keeps waiting: built now, it would wear the plain figure all session.
+    if (!this.bodyComing || this.shown) this.building?.now();
     this.turn.settle();
     this.swing.stop();
     if (this.tween) this.pose = poseFor(this.area, this.camera.aspect);
@@ -430,32 +441,27 @@ class DressingRoom implements SceneHandle {
     return look;
   }
 
-  private meshes(look: Look, garments: SceneGarment[]): { group: Group; mirrored: Group; parts: Worn[] } {
-    const group = new Group(), mirrored = new Group();
+  private meshes(look: Look, garments: SceneGarment[]): { group: Group; parts: Worn[] } {
+    const group = new Group();
     const byId = new Map(garments.map((g) => [g.id, g]));
-    const add = (geometry: BufferGeometry, pair: Pair, casts = false) => {
-      const mesh = new Mesh(geometry, pair.main);
+    const add = (geometry: BufferGeometry, material: MeshStandardMaterial, casts = false) => {
+      const mesh = new Mesh(geometry, material);
       mesh.receiveShadow = true;
       mesh.castShadow = casts;
       group.add(mesh);
-      const low = look.reflected.get(geometry);
-      if (!low) return { mesh, mirrored: null };
-      const below = new Mesh(low, pair.reflection);
-      below.renderOrder = 3;
-      mirrored.add(below);
-      return { mesh, mirrored: below };
+      return mesh;
     };
     add(look.mannequin, this.materials.body(look.mannequinMaterial));
     const parts = look.parts.map((part) => {
       const garment = byId.get(part.garment.id)!;
-      return { part, garment, ...add(part.geometry, this.clothFor(part, garment), CASTS.has(garment.slot)) };
+      return { part, garment, mesh: add(part.geometry, this.clothFor(part, garment), CASTS.has(garment.slot)) };
     });
     if (look.detail) add(look.detail, this.materials.detail());
     if (look.metal) add(look.metal, this.materials.metal());
-    return { group, mirrored, parts };
+    return { group, parts };
   }
 
-  private clothFor(part: LookPart, garment: SceneGarment): Pair {
+  private clothFor(part: LookPart, garment: SceneGarment): MeshStandardMaterial {
     const map = garment.atlasUrl ? this.atlases.get(garment.atlasUrl) : null;
     return this.materials.cloth(garment, part.cloth.roughness, map);
   }
@@ -469,9 +475,7 @@ class DressingRoom implements SceneHandle {
     this.hold(garments);
     const made = this.meshes(look, garments);
     this.worn.clear();
-    this.mirrorWorn.clear();
     if (made.group.children.length) this.worn.add(...made.group.children);
-    if (made.mirrored.children.length) this.mirrorWorn.add(...made.mirrored.children);
     this.shown = { look, parts: made.parts, garments };
     this.dirty = this.shadowDirty = true;
   }
@@ -480,10 +484,9 @@ class DressingRoom implements SceneHandle {
   private repaint() {
     if (this.dead || !this.shown) return;
     for (const worn of this.shown.parts) {
-      const pair = this.clothFor(worn.part, worn.garment);
-      if (worn.mesh.material === pair.main) continue;
-      worn.mesh.material = pair.main;
-      if (worn.mirrored) worn.mirrored.material = pair.reflection;
+      const material = this.clothFor(worn.part, worn.garment);
+      if (worn.mesh.material === material) continue;
+      worn.mesh.material = material;
       this.dirty = true;
     }
     if (this.dirty) this.invalidate();
@@ -499,7 +502,7 @@ class DressingRoom implements SceneHandle {
 
   /** Builds the geometry and shaders of the outfits that may come next, one in each quiet moment. */
   private fetchAhead() {
-    if (this.fetchingAhead || !this.ahead.length || this.inMotion) return;
+    if (this.fetchingAhead || !this.ahead.length || this.inMotion || this.bodyComing) return;
     this.fetchingAhead = true;
     this.env.idle(() => {
       this.fetchingAhead = false;
@@ -551,9 +554,7 @@ class DressingRoom implements SceneHandle {
     this.materials.setTier(this.spec);
     this.atlases.limit(this.spec.atlasBudget);
     this.atlases.cap(this.spec.atlas, () => this.repaint());
-    this.mirror.visible = false;
     this.stage.apply(this.theme, this.spec, this.scene);
-    this.stage.ground.material.needsUpdate = true;
     if (garments) this.dress(this.lookFor(garments), garments);
     if (this.next) this.next.look = this.lookFor(this.next.garments);
     // The full-detail outfits are of no more use: free their memory.
@@ -693,6 +694,7 @@ function browserEnv(): SceneEnv {
     requestFrame: (callback) => requestAnimationFrame(callback),
     cancelFrame: (id) => cancelAnimationFrame(id),
     idle: quiet,
+    loadBody: (tier) => loadBodyMesh(bodyMeshUrl, tier),
     breathe: () => new Promise((done) => setTimeout(done, 0)),
     pixelRatio: () => window.devicePixelRatio || 1,
     page: document,

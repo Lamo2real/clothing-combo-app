@@ -2,7 +2,7 @@
 import { navigate } from "../../app/nav";
 import { useStore } from "../../data/store";
 import type { Garment } from "../../shared/types";
-import { Button } from "../../ui/Button";
+import { Row } from "../../ui/Row";
 import { Sheet } from "../../ui/Sheet";
 import { Thumb } from "../../ui/Thumb";
 import { gaps, WEAR_DAYS, type Wear } from "./model";
@@ -28,19 +28,19 @@ function Content({ wear, onOpen, onShowUnworn }: { wear: Map<string, Wear>; onOp
   const holes = gaps(garments);
   const unworn: Garment[] = garments.filter((g) => g.status === "ready" && !wear.has(g.id));
   return (
-    <div className="wd-insights">
-      <section aria-labelledby="unworn-title">
-        <h3 id="unworn-title">Not worn lately</h3>
+    <div className="wd-sheet">
+      <section className="rows" aria-label="Not worn lately">
+        <h3 className="rows__title">Not worn lately</h3>
         {!wear.size ? (
-          <p className="secondary">Tap Wear today on the outfits you wear. This then shows what stays on the shelf.</p>
+          <p className="secondary">Tap Wear today to see what stays unworn</p>
         ) : !unworn.length ? (
-          <p className="secondary">You have worn everything in the last {WEAR_DAYS} days.</p>
+          <p className="secondary">All worn in the last {WEAR_DAYS} days</p>
         ) : (
           <>
-            <p className="secondary count">
-              {unworn.length === 1 ? "1 piece has" : `${unworn.length} pieces have`} not been worn in the last {WEAR_DAYS} days.
+            <p className="secondary">
+              {unworn.length === 1 ? "1 piece" : `${unworn.length.toLocaleString("en-GB")} pieces`} not worn in {WEAR_DAYS} days
             </p>
-            <ul className="wd-insights__strip">
+            <ul className="wd-strip">
               {unworn.slice(0, SHOWN).map((g) => (
                 <li key={g.id}>
                   <button type="button" data-press="" aria-label={g.name} title={g.name} onClick={() => onOpen(g.id)}>
@@ -49,26 +49,17 @@ function Content({ wear, onOpen, onShowUnworn }: { wear: Map<string, Wear>; onOp
                 </li>
               ))}
             </ul>
-            <Button onClick={onShowUnworn}>Show them all</Button>
+            <Row label="Show them all" onClick={onShowUnworn} />
           </>
         )}
       </section>
-      <section aria-labelledby="gaps-title">
-        <h3 id="gaps-title">Gaps worth filling</h3>
-        {!holes.length ? (
-          <p className="secondary">No clear gaps. What you have works together.</p>
-        ) : (
-          <ul className="wd-insights__gaps">
-            {holes.map((gap) => (
-              <li key={gap.id}>
-                <p>{gap.text}</p>
-                {gap.garment
-                  ? <Button variant="quiet" onClick={() => onOpen(gap.garment!)}>Open</Button>
-                  : <Button variant="quiet" onClick={() => navigate("/add")}>Add</Button>}
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="rows" aria-label="Gaps worth filling">
+        <h3 className="rows__title">Gaps worth filling</h3>
+        {!holes.length && <p className="secondary">No clear gaps</p>}
+        {holes.map((gap) => (
+          <Row key={gap.id} label={gap.text} value={gap.garment ? "Open" : "Add"}
+            onClick={() => (gap.garment ? onOpen(gap.garment) : navigate("/add"))} />
+        ))}
       </section>
     </div>
   );

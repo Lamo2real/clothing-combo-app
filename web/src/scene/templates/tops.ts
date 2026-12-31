@@ -6,6 +6,7 @@ import {
 import type { SceneGarment } from "../../shared/scene";
 import { PI, TAU, add, addm, angDiff, bump, clamp, lerp, mix, mul, noise3, norm, smoothstep, sub, dot, table, type V3 } from "./math";
 import { Builder, Group, KEEP, WHITE, type Hidden, type Rgb, type Vtx } from "./mesh";
+import { foldAt } from "./folds";
 import { GAP, Stack, gridOf, onGrid, pushOut, regionUV, segCode, type Region } from "./layers";
 import { topStyle, type TopStyle } from "./styles";
 
@@ -59,27 +60,49 @@ export function topRegions(st: TopStyle): Region[] {
 
 // ------------------------------------------------------------------------------------------- shapes
 
-function torsoFold(st: TopStyle, hem: number, m: number, th: number): number {
-  const at = Math.abs(th);
-  let f = 0;
-  // Cloth gathering above the waist and pulling down from the armpits.
-  f += bump(m - 1.12, 0.065) * 0.0032 * Math.sin(m * 112 + 2.6 * Math.sin(th * 2) + th * 1.4);
-  f += bump(m - 1.255, 0.06) * bump(at - 1.15, 0.45) * 0.0032 * Math.sin((m - at * 0.075) * 135);
+/** How large a garment's folds are: by fabric and by how much cloth the fit has. */
+const size = (st: TopStyle) => Math.min(1.5, st.crumple * st.full);
+
+export function torsoFold(st: TopStyle, hem: number, m: number, th: number): number {
+  let f = foldAt(`torso${st.cloth}`, m, th);
+  // Below the measured stretch a free hem still ripples.
   if (!st.ribHem) f += smoothstep(hem + 0.14, hem, m) * 0.0034 * Math.sin(th * 7 + 1.3);
-  f += noise3(th * 3.1, m * 11, st.ease * 100) * 0.0017;
-  return f * st.crumple;
+  f += noise3(th * 3.1, m * 11, st.ease * 100) * 0.0008;
+  // Drape, broad enough to read on a phone: from under each arm the cloth falls forward and down.
+  const a = Math.abs(th);
+  f -= 0.0032 * bump(m - (1.3 - (1.45 - a) * 0.13), 0.03) * bump(a - 1.05, 0.5);
+  f += 0.0018 * bump(m - (1.255 - (1.45 - a) * 0.13), 0.03) * bump(a - 1.05, 0.5);
+  // A buttoned jacket draws a little at the button: one soft crease each way, rising to the sides.
+  if (st.buttonY !== undefined && st.cloth === "Tailored") {
+    f -= 0.003 * bump(m - (st.buttonY - 0.012 + (a - 0.2) * 0.07), 0.024) * bump(a - 0.55, 0.45);
+    f += 0.0016 * bump(m - (st.buttonY + 0.028 + (a - 0.2) * 0.07), 0.024) * bump(a - 0.55, 0.45);
+  }
+  // Under a flap pocket the front is held flat, or the cloth comes through the flap.
+  if (st.flapPockets) f *= 1 - bump(m - 0.995, 0.04) * bump(Math.abs(th) - 0.75, 0.45);
+  return f * size(st);
 }
 
-function armFold(st: TopStyle, s: number, th: number, side: number): number {
-  let f = bump(s - ARM_UPPER, 0.048) * (0.3 + 0.85 * Math.max(0, Math.cos(th))) * 0.004 * Math.sin((s - ARM_UPPER) * 128 + 1.7 * Math.sin(th) + side);
-  f += bump(s - 0.12, 0.05) * 0.0016 * Math.sin(s * 110 + th * 3 * side);
-  if (st.sleeve > 0.4) f += bump(s - (st.sleeve - 0.055), 0.028) * 0.002 * Math.sin(s * 150 + th * 2 * side);
-  f += noise3(th * 2.3, s * 13, side * 7) * 0.001;
-  return f * st.crumple;
+export function armFold(st: TopStyle, s: number, th: number, side: number): number {
+  // A long sleeve's lower half is measured from elbow to cuff, wherever this one ends.
+  const at = st.sleeve > 0.4 && s > ARM_UPPER ? lerp(ARM_UPPER, 0.6, (s - ARM_UPPER) / (st.sleeve - ARM_UPPER)) : s;
+  // The same cloth mirrored on the right, a little further down, so that the two arms are not twins.
+  let f = foldAt(`arm${st.cloth}`, side > 0 ? at : at - 0.014, th * side);
+  // A long sleeve breaks at the elbow: two slanting creases, deepest on the inside of the bend.
+  if (st.sleeve > 0.4) {
+    const d = at - ARM_UPPER - 0.018 * Math.sin(th * side);
+    f += 0.0028 * bump(d, 0.075) * Math.sin((d * TAU) / 0.056) * (0.6 + 0.4 * Math.cos(th));
+  }
+  // A crease never sinks a full centimetre into the sleeve, however much the cloth creases.
+  return Math.max(-0.0094, f * size(st));
 }
 
-/** The garment's own torso shape, before it meets anything under it. */
-export function torsoShape(st: TopStyle, ctx: { tucked: boolean }, folds = true): RadiusGrid {
+/**
+ * The garment's own torso shape, before it meets anything under it. Smooth unless handed the folds: passed
+ * in, not looked up, so that the baker, which wants the flat shape, does not carry their data.
+ * `worn` hangs a soft shoulder from its yoke. Without it this is the shape as cut, which the flat pattern is
+ * read from: a shirt lying on a table has no drape, and its neck and shoulder points are where photos show them.
+ */
+export function torsoShape(st: TopStyle, ctx: { tucked: boolean; worn?: boolean }, fold: typeof torsoFold | false = false): RadiusGrid {
   const { body, hull } = bodyGrid();
   const hem = hemOf(st, ctx);
   const grid = gridOf("torso", (m, th, i, j) => {
@@ -96,11 +119,14 @@ export function torsoShape(st: TopStyle, ctx: { tucked: boolean }, folds = true)
   });
   const { rows, cols, data } = grid;
   const step = (grid.hi - grid.lo) / (rows - 1);
+  const yoke = ctx.worn ? st.yoke : 0;
+  // Hung from the yoke it falls straighter.
+  const taper = st.taper * (yoke ? 0.4 : 1);
   for (let j = 0; j < cols; j++) {
     for (let i = rows - 2; i >= 0; i--) {
       const m = grid.m(i);
       // Cloth hangs from the chest and the shoulder blades instead of following the waist in.
-      if (m < 1.34) data[i * cols + j] = Math.max(data[i * cols + j]!, data[(i + 1) * cols + j]! - st.taper * step);
+      if (m < 1.34) data[i * cols + j] = Math.max(data[i * cols + j]!, data[(i + 1) * cols + j]! - taper * step);
     }
   }
   // Cloth leaves the chest and the shoulder blades in a curve, not at a crease.
@@ -112,10 +138,12 @@ export function torsoShape(st: TopStyle, ctx: { tucked: boolean }, folds = true)
       for (let j = 0; j < cols; j++) {
         const k = i * cols + j;
         data[k] = Math.max(before[k]!, (before[k - cols]! + 2 * before[k]! + before[k + cols]!) / 4);
+        // And round the body too, or a shirt is moulded to the muscles of the chest.
+        if (yoke) data[k] = Math.max(data[k]!, (before[i * cols + ((j + cols - 2) % cols)]! + before[i * cols + ((j + 2) % cols)]!) / 2);
       }
     }
   }
-  if (st.line) shoulderLine(grid, st.line);
+  if (st.line || yoke) shoulderLine(grid, st.line || yoke, ctx.worn);
   for (let i = 0; i < rows; i++) {
     const m = grid.m(i);
     for (let j = 0; j < cols; j++) {
@@ -125,7 +153,7 @@ export function torsoShape(st: TopStyle, ctx: { tucked: boolean }, folds = true)
         const band = body.torso.data[k]! + 0.008 + st.ease * 0.3;
         data[k] = lerp(Math.min(band, data[k]!), data[k]!, smoothstep(hem + 0.04, hem + 0.1, m));
       }
-      if (folds) data[k] = data[k]! + torsoFold(st, hem, m, th);
+      if (fold) data[k] = data[k]! + fold(st, hem, m, th);
     }
   }
   return grid;
@@ -140,8 +168,9 @@ const SHORT_ARMHOLE = { mc: 1.349, dm: 0.096, dth: 0.43 } as const;
  * A tailor's shoulder: from the neck an almost straight, gently falling line out to the shoulder point,
  * where the sleeve takes over. Without it the cloth follows the body into one dome from ear to elbow.
  */
-function shoulderLine(g: RadiusGrid, half: number) {
-  const slope = 0.3, atNeck = 1.552 + slope * 0.07 - Y0;
+function shoulderLine(g: RadiusGrid, half: number, worn = false) {
+  // As cut the seam falls a little more and the corner is softer: the points photos are matched to.
+  const slope = worn ? 0.26 : 0.3, power = worn ? 4.5 : 7, atNeck = 1.552 + slope * 0.07 - Y0;
   for (let i = 0; i < g.rows; i++) {
     const m = g.m(i);
     const phi = Math.min(1.45, Math.max(0, m - Y0) * 6.6);
@@ -155,7 +184,8 @@ function shoulderLine(g: RadiusGrid, half: number) {
       // Out to the shoulder point at the side only, round in front and behind: a flat end pushed the
       // whole corner forward into a hump.
       const end = 1 / Math.hypot((flat * Math.cos(phi)) / half, Math.cos(g.th(j)) / 0.125);
-      const r = (line ** -7 + end ** -7) ** (-1 / 7);
+      // Worn, a low power: the shoulder point is rounded off, or the sleeve head ends in a hard point.
+      const r = (line ** -power + end ** -power) ** (-1 / power);
       const k = i * g.cols + j;
       g.data[k] = lerp(g.data[k]!, r, rise * across);
     }
@@ -163,7 +193,7 @@ function shoulderLine(g: RadiusGrid, half: number) {
 }
 
 /** The garment's own sleeve. */
-export function armShape(st: TopStyle, side: number, folds = true): RadiusGrid {
+export function armShape(st: TopStyle, side: number, fold: typeof armFold | false = false): RadiusGrid {
   const seg: Seg = side > 0 ? "armL" : "armR";
   const { hull } = bodyGrid();
   const long = st.sleeve > 0.4;
@@ -184,7 +214,7 @@ export function armShape(st: TopStyle, side: number, folds = true): RadiusGrid {
     }
     // A made-up sleeve is deeper than it is wide, so that it hangs close beside the shoulder.
     if (st.line) r -= 0.006 * Math.sin(th) ** 2 * smoothstep(0, 0.08, s) * smoothstep(st.sleeve, st.sleeve - 0.2, s);
-    return r + (folds ? armFold(st, s, th, side) : 0);
+    return r + (fold ? fold(st, s, th, side) : 0);
   });
 }
 
@@ -295,11 +325,13 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
   // Under another layer the cloth lies flatter, so its folds do not print through.
   // Its sleeve too is pressed close: every layer's room added up would swell the arm of the coat on top.
   const flat = ctx.covered && g.slot !== "coat"
-    ? { ...own, crumple: own.crumple * (g.slot === "outer" ? 1 : 0.45), sleeveEase: own.sleeveEase * 0.45, sleeveTop: Math.min(own.sleeveTop, 0.048) }
+    ? { ...own, crumple: own.crumple * (g.slot === "outer" ? 1 : 0.45), sleeveEase: own.sleeveEase * 0.45, sleeveTop: Math.min(own.sleeveTop, 0.048),
+      // Nor does a shirt hang full under another layer: its room would push that layer out through the next one.
+      ...(g.slot === "base" ? { yoke: 0, drape: 0 } : {}) }
     : own;
   // A polo or an open shirt dips into a V at the throat. Not with a tie, nor under a sweater, where nothing
   // would show it. The flat pattern the baker reads keeps the plain neckline.
-  const vee = (flat.neck === "polo" || flat.neck === "shirt") && !ctx.tie && !ctx.underKnit ? 0.04 : 0;
+  const vee = (flat.neck === "polo" || flat.neck === "shirt") && !ctx.tie && !ctx.underKnit ? 0.022 : 0;
   // Under a jacket or coat only the shirt's cuff shows: a knit's ends short of it, or it stands round the
   // wrist as a second, loose ring.
   const length = ctx.underCollar && g.slot === "mid" ? Math.min(flat.sleeve, 0.562) : flat.sleeve;
@@ -315,8 +347,9 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
   const gap = tailored ? GAP * 1.35 : GAP;
   const reach = tailored ? 2 : ctx.covered ? 0 : 1;
   const beneath = stack.grids.torso.clone();
-  const torso = stack.lay(torsoShape(st, ctx), gap, reach);
-  drape(torso, hem, st.drape);
+  const torso = stack.lay(torsoShape(st, { tucked: ctx.tucked, worn: true }), gap, reach);
+  // Tucked in, it hangs from the chest only down to where it blouses over the waistband.
+  drape(torso, ctx.tucked ? 1.14 : hem, st.drape);
   if (st.waist) {
     for (let i = 0; i < torso.rows; i++) {
       const m = torso.m(i);
@@ -334,9 +367,21 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       for (let j = 0; j < torso.cols; j++) torso.data[i * torso.cols + j] = torso.data[i * torso.cols + j]! + out * (0.35 + 0.65 * Math.abs(Math.sin(torso.th(j))));
     }
   }
+  // The folds go on last, over the drape and the waist: hung or taken in afterwards, they were ironed out.
+  for (let i = 0; i < torso.rows; i++) {
+    const m = torso.m(i);
+    // Tucked in, the cloth is held flat at the waistband and blouses above it.
+    const held = ctx.tucked ? smoothstep(1.09, 1.17, m) : st.ribHem ? smoothstep(hem + 0.05, hem + 0.09, m) : 1;
+    for (let j = 0; j < torso.cols; j++) {
+      const k = i * torso.cols + j;
+      // The edge of an open front is pressed flat, or it runs down in waves.
+      const edge = st.buttonY === undefined ? 1 : smoothstep(0.1, 0.45, Math.abs(Math.abs(torso.th(j)) - opening(st, hem, m, torso)));
+      torso.data[k] = Math.max(torso.data[k]! + held * edge * torsoFold(st, hem, m, torso.th(j)), beneath.data[k]! + gap);
+    }
+  }
   const hasSleeve = st.sleeve > 0;
   const hasArmhole = hasSleeve || g.template === "waistcoat";
-  const armR = hasSleeve ? [stack.lay(armShape(st, 1), gap, tailored ? 1 : 0), stack.lay(armShape(st, -1), gap, tailored ? 1 : 0)] : [];
+  const armR = hasSleeve ? [stack.lay(armShape(st, 1, armFold), gap, tailored ? 1 : 0), stack.lay(armShape(st, -1, armFold), gap, tailored ? 1 : 0)] : [];
 
   const open = st.buttonY !== undefined;
   const top = (th: number) => mAtY(torso, th, necklineY(st, th));
@@ -363,7 +408,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
   }
   const aoAt = (m: number, th: number) => {
     const armpit = hasArmhole ? 0.12 * bump(m - 1.31, 0.04) * bump(Math.abs(th) - 1.35, 0.35) : 0;
-    const fold = clamp(-torsoFold(st, hem, m, th) * 26, 0, 0.11);
+    const fold = clamp(-torsoFold(st, hem, m, th) * 48, -0.06, 0.2);
     // The shade an arm throws on the side of the body: it is what sets a sleeve off from the cloth behind it.
     const beside = hasSleeve ? 0.34 * bump(Math.abs(th) - PI / 2, 0.6) * smoothstep(1.34, 1.25, m) * smoothstep(0.88, 1.04, m) : 0;
     // A tailored piece shows how it is cut: the centre back seam, open as a vent below the seat, the two
@@ -514,7 +559,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
     const stations: number[] = [];
     // Closer rings where the elbow folds.
     for (let s = join; s < st.sleeve - 0.005;) {
-      s += (Math.abs(s - ARM_UPPER) < 0.07 ? 0.0125 : 0.024) / fine;
+      s += (Math.abs(s - ARM_UPPER) < 0.07 ? 0.0125 : 0.023) / fine;
       stations.push(Math.min(s, st.sleeve));
     }
     const frame = armFrame(side, join);
@@ -556,7 +601,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
         const high = clamp((L[1] - 1.34) / 0.13, 0, 1);
         // Neither handle reaches past half the way there is to go.
         const room = 0.45 * Math.max(0, to - rimS[j]!);
-        const c1 = add(addm(L, [side, 0, 0], (st.line ? 0.012 : 0.008) * high), mul(frame.t, Math.min(room, 0.014 + 0.024 * (1 - high))));
+        const c1 = add(addm(L, [side, 0, 0], (st.line ? 0.011 : 0.008) * high), mul(frame.t, Math.min(room, 0.014 + 0.024 * (1 - high))));
         const c2 = addm(R, frame.t, -Math.min(room, 0.055));
         let p: V3 = [0, 0, 0];
         for (let a = 0; a < 3; a++) p[a] = u * u * u * L[a]! + 3 * u * u * t * c1[a]! + 3 * u * t * t * c2[a]! + t * t * t * R[a]!;
@@ -573,7 +618,8 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       sleeveRows.push(row);
     }
     // Rounds off the shoulder: the seam and the first rings are averaged along the length.
-    for (let pass = 0; pass < 3; pass++) {
+    // More of it at a made-up shoulder, whose line otherwise turns down into the sleeve at a point.
+    for (let pass = 0; pass < (st.line ? 5 : 3); pass++) {
       const before = sleeveRows.map((r) => r.slice(0, M).map((v) => b.at(v.p)));
       for (let k = 0; k < sleeveRows.length - 1; k++) {
         for (let j = 0; j < M; j++) {
@@ -602,7 +648,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
         const out = norm(sub(seam, [side * 0.13, 1.36, torsoZ(Y0)]));
         const up = smoothstep(1.27, 1.36, seam[1]);
         b.move(sleeveRows[0]![j]!.p, addm(seam, out, -0.0026 * up));
-        b.move(sleeveRows[1]![j]!.p, addm(b.at(sleeveRows[1]![j]!.p), out, 0.0024 * up));
+        b.move(sleeveRows[1]![j]!.p, addm(b.at(sleeveRows[1]![j]!.p), out, 0.0042 * up));
       }
     }
     for (const station of stations) {
@@ -611,7 +657,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
         const th = gamma[j % M]! + (j === M ? TAU : 0);
         const s = lerp(joins[j % M]!, st.sleeve, (station - join) / (st.sleeve - join));
         // The inner side of a sleeve hangs against the body, in its shade.
-        const ao = 1 - clamp(-armFold(st, s, th, side) * 28, 0, 0.12) - 0.26 * bump(angDiff(th, -side * PI / 2), 1.1);
+        const ao = 1 - clamp(-armFold(st, s, th, side) * 48, -0.06, 0.22) - 0.26 * bump(angDiff(th, -side * PI / 2), 1.1);
         const v = vertex(segPoint(seg, s, th, grid.get(s, th)), s, th, ao);
         row.push(j === M ? { ...v, p: row[0]!.p } : v);
       }
@@ -695,7 +741,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
         const t = b.tag(v.p);
         return onGrid(b, torso, torsoR, t.m, t.th + dir * dth, -dr, ao);
       });
-      b.surface([edge, turn(-0.004, 0.0035, 0.85), turn(0.09, 0.0046, 0.55)], radial);
+      b.surface([edge, turn(-0.004, 0.0035, 0.45), turn(0.09, 0.0046, 0.25)], radial);
     }
   }
 
@@ -799,6 +845,8 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
     // Under something with a collar or neck of its own, the leaf lies close to the neck.
     const tight = ctx.underKnit || ctx.underCollar;
     const inner = under ? under.out + 0.0035 : 0.0045;
+    /** A shirt's or polo's collar inside a jacket's. */
+    const inJacket = ctx.underCollar && !ctx.underKnit && g.slot === "base";
     const lines: V3[][] = [];
     const angles: number[] = [], ms: number[] = [];
     let backTop = 0, backOut = 0;
@@ -832,7 +880,8 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       // A broad collar's outer edge leaves the point outwards before it turns up to the shoulder: a straight
       // run from the point to the neck made each leaf a narrow blade ending in a needle.
       // Not under a coat, out through whose shoulders it would come.
-      const bend: V3 = o.broad && !ctx.underCollar ? onCloth([point[0] + dir * 0.024, point[1] + 0.034, point[2]], 0.0055) : mix(point, end, 0.5);
+      const bend: V3 = o.broad && !ctx.underCollar ? onCloth([point[0] + dir * 0.024, point[1] + 0.034, point[2]], 0.0055)
+        : mix(mix(point, end, 0.5), onCloth([point[0] + dir * 0.02, point[1] + 0.022, point[2]], 0.0055), ctx.underCollar ? 0 : 0.7);
       return { point, bend, side: end };
     });
     for (let k = 0; k <= n; k++) {
@@ -854,7 +903,10 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       const fold = pushOut(onWorn(neckPoint(y, psi, inner), 0.003 + o.lift), 0.0035);
       // Under a jacket the fold is pressed thin: a full round one read as a tube of rubber.
       const fold2 = pushOut(onWorn(neckPoint(y + (tight ? 0.0004 : 0.0015), psi, inner + (tight ? 0.0014 : 0.0038)), 0.0044 + o.lift), 0.005);
-      let tip = neckPoint(y - (tight ? 0.014 : o.leaf + 0.006), psi, inner + (tight ? 0.0035 : 0.009) + o.lift);
+      // Under a jacket the leaf reaches down into its collar, level with the points: ended short, the stand
+      // and the shirt's own shoulder showed under it as a second and third collar edge.
+      const drop = inJacket ? o.leaf + 0.012 : tight ? 0.014 : o.leaf + 0.006;
+      let tip = neckPoint(y - drop, psi, inner + (tight ? 0.0035 : 0.009) + o.lift);
       if (Math.abs(th) < side && !tucked) {
         // At the front the leaf is a broad triangle lying on the chest: its edge runs straight to the point.
         const c = corner[th > 0 ? 0 : 1]!;
@@ -862,8 +914,13 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
         const edge = mix(mix(c.point, c.bend, f), mix(c.bend, c.side, f), f);
         tip = ctx.underKnit ? edge : onCloth(edge, 0.0045 + o.lift * 0.4);
       }
+      // Under a jacket the back of the leaf rests on the cloth as the front does, or the two meet in a step.
+      else if (inJacket && !tucked) tip = onCloth(tip, 0.0045 + o.lift * 0.4);
       // Under a sweater the stand rises inside the leaves: from out on the cloth it came through them in blotches.
-      const foot = ctx.underKnit ? pushOut(neckPoint(p[1], psi, inner - 0.0025), 0.0025) : p;
+      // Under a jacket it does so from the side round the back, where it stood outside the leaf as a band of its
+      // own; in front it stays on the cloth, or skin shows between the two.
+      const sunk = ctx.underKnit ? 1 : inJacket ? smoothstep(1.1, 1.45, Math.abs(th)) : 0;
+      const foot = sunk ? mix(p, pushOut(neckPoint(p[1], psi, inner - 0.0025), 0.0025), sunk) : p;
       lines.push([foot, fold, fold2, tip]);
       angles.push(th);
       ms.push(m);
@@ -1110,7 +1167,10 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       const psi = Math.atan2(p[0], p[2] - neckAt(p[1]).z);
       // At the front the leaf still lies on the chest; behind the shoulder it stands up round the neck.
       const ends = smoothstep(aTop, 1.75, Math.abs(t));
-      const high = under ? clamp(under.top - 0.012, p[1] + 0.006, p[1] + 0.028) : p[1] + 0.022;
+      // Low at the sides, where it runs into the shoulder line, and highest at the back of the neck.
+      const behind = smoothstep(1.6, 2.9, Math.abs(t));
+      const rise = lerp(0.009, 0.026, behind);
+      const high = under ? clamp(under.top - 0.012, p[1] + 0.006, p[1] + rise) : p[1] + rise * 0.8;
       const y = lerp(p[1] + 0.006, high, ends);
       if (Math.abs(t) > 2.9) backTop = y;
       const roll = mix(on(mt, t + (dir * 0.004) / torso.get(mt, t), LEAF), neckPoint(y, psi, off + 0.002), ends);
@@ -1119,7 +1179,8 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       // Bisected, not stepped: a step's rounding showed as a scalloped edge across the back. The same
       // width all the way round, measured on the cloth: by height or by distance from the neck it swung
       // out to two sailor's corners over the shoulders.
-      const wide = (m: number) => Math.hypot(...sub(on(m, t, 0), p)) >= 0.028;
+      const fall = lerp(0.031, 0.037, behind);
+      const wide = (m: number) => Math.hypot(...sub(on(m, t, 0), p)) >= fall;
       let mo = mt - 0.16, near = mt;
       for (let q = 0; q < 12; q++) {
         const mid = (mo + near) / 2;
@@ -1130,7 +1191,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       const mEdge = lerp(mTop, mo, e), tEdge = lerp(past(mTop, startOut, dir), t, e);
       /** Lifts of the lapel where the collar meets it, pressed down behind the neck. */
       const flat = (front: number, behind: number) => lerp(front, behind, ends);
-      const edge = on(mEdge, tEdge, flat(LEAF - 0.0004, 0.0048));
+      const edge = on(mEdge, tEdge, flat(LEAF - 0.0004, 0.0024));
       const at = (f: number, lift: number, bend: number) => {
         const q = mix(roll, edge, f);
         const r: V3 = [Math.sin(t), 0.4, Math.cos(t)];
@@ -1138,7 +1199,7 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       };
       const beyond = (dm: number, dth: number) => on(mEdge - dm, tEdge + dir * dth * (1 - e), 0.0009);
       const pts: V3[] = [
-        on(mt - 0.004, t, 0.001), roll, at(0.35, flat(LEAF + 0.0004, 0.0062), 0.0004 * (1 - ends)), at(0.7, flat(LEAF, 0.0056), 0.0003 * (1 - ends)), edge,
+        on(mt - 0.004, t, 0.001), roll, at(0.35, flat(LEAF + 0.0004, 0.0042), 0.0004 * (1 - ends)), at(0.7, flat(LEAF, 0.0032), 0.0003 * (1 - ends)), edge,
         beyond(0.002, 0.004), beyond(flat(0.009, 0.005), 0.02),
       ];
       // A collar is cut as a piece of its own, so all of it takes the cloth from the same strip. The
@@ -1146,6 +1207,9 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
       let along = 0;
       const across = pts.map((q, i) => (along += i ? Math.hypot(...sub(q, pts[i - 1]!)) : 0));
       const station = pts.map((q, i) => ({ ...corner(q, i, mt, t, -1), t: mt - across[i]! }));
+      // Down inside, between the two collars.
+      b.ao[station[0]!.p] = 0.2;
+      b.ao[station[1]!.p] = 0.62;
       round.push(station);
       // The back seam: the same places again, with the atlas taken from the other side.
       if (k === n / 2) round.push(pts.map((q, i) => ({ ...corner(q, i, mt, -t, -1), t: station[i]!.t, p: station[i]!.p })));
@@ -1190,18 +1254,18 @@ export function buildTop(g: SceneGarment, stack: Stack, ctx: TopContext, colours
     case "waistcoat": neckBand(0.012, 0.0028, 0); break;
     case "stand": neckBand(0.035, 0.004, 0); break;
     case "cardigan": neckBand(0.016, 0.0038, 0.0008); break;
-    case "polo": turnedCollar({ stand: 0.022, leaf: 0.032, point: 0.045, gap: ctx.underKnit ? 0.03 : 0.16, spread: 0.24, lift: 0 }); break;
+    case "polo": turnedCollar({ stand: 0.024, leaf: 0.034, point: 0.024, gap: ctx.underKnit ? 0.03 : 0.2, spread: 0.24, lift: 0 }); break;
     case "shirt":
       turnedCollar(ctx.tie
-        ? { stand: 0.029, leaf: 0.032, point: 0.056, gap: ctx.underKnit ? 0.03 : 0.085, spread: 0.13, lift: 0 }
-        : { stand: 0.027, leaf: 0.032, point: 0.052, gap: ctx.underKnit ? 0.03 : 0.2, spread: 0.26, lift: 0 });
+        ? { stand: 0.029, leaf: 0.033, point: 0.042, gap: ctx.underKnit ? 0.03 : 0.085, spread: 0.16, lift: 0 }
+        : { stand: 0.027, leaf: 0.034, point: 0.031, gap: ctx.underKnit ? 0.03 : 0.22, spread: 0.28, lift: 0 });
       break;
     case "turndown":
       // A blouson's is a soft, broad collar that lies open; an overshirt's and a mac's stand like a shirt's.
       turnedCollar(g.template === "blouson"
         // Under a coat its points stay out to the sides, under the coat's own fronts.
-        ? { stand: 0.026, leaf: 0.038, point: 0.05, gap: 0.055, spread: ctx.underCollar ? 0.55 : 0.4, lift: 0, broad: true }
-        : { stand: 0.027, leaf: 0.034, point: 0.052, gap: 0.24, spread: 0.3, lift: 0.004 });
+        ? { stand: 0.026, leaf: 0.038, point: 0.036, gap: 0.055, spread: ctx.underCollar ? 0.55 : 0.4, lift: 0, broad: true }
+        : { stand: 0.027, leaf: 0.034, point: 0.036, gap: 0.24, spread: 0.3, lift: 0.004 });
       break;
     case "hood":
       neckBand(0.022, 0.0055, 0);

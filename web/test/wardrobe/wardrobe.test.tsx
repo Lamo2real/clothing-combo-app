@@ -56,17 +56,18 @@ describe("the grid", () => {
       return document.activeElement!.getAttribute("data-index");
     };
     expect(await press("ArrowRight")).toBe("1");
-    expect(await press("ArrowDown")).toBe("3");
+    expect(await press("ArrowDown")).toBe("4");
     expect(await press("End")).toBe("1499");
     expect(await press("Home")).toBe("0");
   });
 
   it("narrows by search and says when nothing matches", async () => {
     await open();
+    await click("Search");
     await type("Search your clothes", "navy suit");
     expect(tiles().map((t) => t.textContent)).toEqual(["Navy suit jacket", "Navy suit trousers"]);
     await type("Search your clothes", "zzz");
-    expect(text()).toContain("Nothing matches.");
+    expect(text()).toContain("No matches");
     await click("Clear filters");
     expect(tiles().length).toBeGreaterThan(2);
   });
@@ -82,7 +83,9 @@ describe("the grid", () => {
     expect((await w.onServer(garment("White T-shirt").id))?.unavailable).toBe(true);
     expect((await w.onServer(garment("Navy T-shirt").id))?.unavailable).toBe(true);
 
+    await click("Filter and sort");
     await click("In the wash");
+    await click("Close");
     expect(tiles()).toHaveLength(2);
     await click("All of these are clean");
     await store.flush();
@@ -99,6 +102,48 @@ describe("the grid", () => {
     act(() => toasts.get().at(-1)!.action!.run());
     await settle();
     expect(store.getState().garments).toHaveLength(before);
+  });
+});
+
+describe("any size of wardrobe", () => {
+  it.each([1, 30, 1500])("shows %i", async (n) => {
+    const garments = Array.from({ length: n }, (_, i) => ({ ...store.getState().garments[i % 60]!, id: `n-${i}` }));
+    const state = { ...store.getState(), garments };
+    current.store = { ...store, getState: () => state };
+    await open();
+    expect(text()).toContain(`${n.toLocaleString("en-GB")} ${n === 1 ? "piece" : "pieces"}`);
+    expect(tiles().length).toBeGreaterThan(0);
+    expect(tiles().length).toBeLessThanOrEqual(Math.min(n, 40));
+  });
+});
+
+describe("front and back", () => {
+  it("switches between the two photos by their tabs", async () => {
+    const first = store.getState().garments[0]!;
+    const both = { ...first, images: { ...first.images!, back: first.images!.front } };
+    const state = { ...store.getState(), garments: [both] };
+    current.store = { ...store, getState: () => state };
+    await open();
+    await click(tiles()[0]!);
+    expect(all(".wd-photos__page")).toHaveLength(2);
+    const back = all("[role=tab]").find((t) => t.textContent === "Back")!;
+    await click(back);
+    expect(back.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("marks", () => {
+  it("shows a favourite and a wash mark at once, and Undo takes them back", async () => {
+    await open();
+    await click(tile("Navy knit polo"));
+    for (const [name, key] of [["Favourite", "favourite"], ["In the wash", "unavailable"]] as const) {
+      const before = garment("Navy knit polo")[key];
+      await click(name);
+      expect(garment("Navy knit polo")[key]).toBe(!before);
+      act(() => toasts.get().at(-1)!.action!.run());
+      await settle();
+      expect(garment("Navy knit polo")[key]).toBe(before);
+    }
   });
 });
 
@@ -124,7 +169,7 @@ describe("one garment", () => {
   it("opens, saves only the edited field and closes with the back button", async () => {
     await open();
     await click(tile("Cream knit polo"));
-    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Cream, knit polo, straight fit");
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Knit polo, cream, straight");
     await click("Edit");
     await type("Name", "Sunday polo");
     await click("Save");
@@ -143,7 +188,7 @@ describe("one garment", () => {
     await store.wearToday([polo.id]);
     await open();
     await click(tile("Navy knit polo"));
-    expect(text()).toContain("Worn once in the last 90 days, last today.");
+    expect(text()).toContain("WornOnce, last today");
     await click("Wear with this");
     expect(location.pathname).toBe("/");
     expect(history.state).toEqual({ mustInclude: [polo.id] });
@@ -152,12 +197,13 @@ describe("one garment", () => {
   it("cannot be worn while it is in the wash", async () => {
     await open();
     await click(tile("Navy knit polo"));
-    await click(button(/^In the washLeft/));
+    await click("In the wash");
     expect(button("Wear with this").disabled).toBe(true);
   });
 
   it("unlinks a suit and links it again", async () => {
     await open();
+    await click("Search");
     await type("Search your clothes", "navy suit jacket");
     await click(tile("Navy suit jacket"));
     await click("Unlink suit");
@@ -176,8 +222,9 @@ describe("one garment", () => {
 describe("worth knowing", () => {
   it("does not call everything unworn before anything has been logged", async () => {
     await open();
-    await click("Worth knowing");
-    expect(text()).toContain("Tap Wear today on the outfits you wear.");
+    await click("Filter and sort");
+    await click(button(/^Worth knowing/));
+    expect(text()).toContain("Tap Wear today to see what stays unworn");
   });
 });
 
@@ -187,24 +234,28 @@ describe("saved outfits", () => {
   it("are listed, can be worn and can be removed with Undo", async () => {
     await act(() => store.mark(outfit.key, { saved: true, outfit }));
     await open();
-    await click("Saved outfits");
-    expect(text()).toContain("White and indigo");
+    await click("Saved");
+    expect(text()).toContain("White T-shirt, blue jeans");
+    await click("White T-shirt, blue jeans");
     expect(all(".wd-saved__pieces li")).toHaveLength(2);
-    await click("Wear today: White and indigo");
+    await click("Wear today: White T-shirt, blue jeans");
     expect(store.getState().wear.at(-1)!.pieceIds).toEqual(outfit.pieceIds);
     expect(location.pathname).toBe("/");
-    await click("Remove White and indigo from saved outfits");
+    await click("White T-shirt, blue jeans");
+    await click("Remove White T-shirt, blue jeans from saved outfits");
     expect(store.getState().marks.saved).toEqual([]);
-    expect(text()).toContain("No saved outfits yet.");
+    expect(text()).toContain("No saved outfits");
   });
 
   it("works without a sentence, and says when a piece is gone", async () => {
     await act(() => store.mark("demo-01+gone", { saved: true, outfit: { key: "demo-01+gone", pieceIds: ["demo-01", "gone"], score: 100, reason: "" } }));
     await open();
-    await click("Saved outfits");
-    expect(text()).toContain("Saved outfit");
-    expect(text()).toContain("A piece of this outfit has been deleted.");
-    expect(button("Wear today: Saved outfit").disabled).toBe(true);
+    await click("Saved");
+    expect(text()).toContain("White T-shirt");
+    expect(text()).toContain("A piece was deleted");
+    await click("White T-shirt");
+    expect(button("Wear today: White T-shirt").disabled).toBe(true);
+    await click("Close");
     await click("Clothes");
     expect(tiles().length).toBeGreaterThan(0);
   });
@@ -214,7 +265,7 @@ describe("changing the type of a finished item", () => {
   it("says when the 3D picture cannot be made again", async () => {
     await open();
     // The filters are remembered from the test before.
-    await type("Search your clothes", "");
+    await click("Cancel");
     await click(tile("White T-shirt"));
     await click("Edit");
     await type("Type", "chinos");
@@ -229,7 +280,6 @@ describe("changing the type of a finished item", () => {
     current.store = { ...store, bakeWith };
     const polo = garment("Navy knit polo");
     await open();
-    await type("Search your clothes", "");
     await click(tile("Navy knit polo"));
     await click("Edit");
     await type("Type", "long-sleeve knit polo");
@@ -251,7 +301,7 @@ describe("an item waiting too long for a photo", () => {
 
   it("offers another try and a new photo", async () => {
     const { id, retryGarment } = await show(16 * 60_000);
-    expect(button("Photo not arriving? Add it again")).toBeTruthy();
+    expect(button("Add the photo again")).toBeTruthy();
     await click("Try again");
     expect(retryGarment).toHaveBeenCalledWith(id);
   });

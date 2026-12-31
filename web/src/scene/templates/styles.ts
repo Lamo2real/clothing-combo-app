@@ -68,12 +68,18 @@ export interface TopStyle {
   shoulder: number;
   /** Half-width at the shoulder seam of a made-up shoulder: a straight line from the neck. 0 = follows the body. */
   line: number;
+  /** The same line for a shirt, polo or tee, whose shoulder seam is soft: it hangs from it, not from the chest. */
+  yoke: number;
   /** Radius of a long sleeve at the upper arm. */
   sleeveTop: number;
   /** How far under the button an open front stays closed before the quarters part. */
   cutaway: number;
   /** Size of the cloth folds, 1 = cotton. */
   crumple: number;
+  /** Which measured cloth its folds come from (folds.ts). */
+  cloth: "Soft" | "Knit" | "Tailored";
+  /** More cloth folds more: the folds' size by fit, 1 = straight. */
+  full: number;
   /** How far the cloth bridges hollows from the chest or the blades down to the hem: 1 = tailored. */
   drape: number;
   /** How much a tailored piece is taken in at the sides of the waist, in metres. */
@@ -99,6 +105,8 @@ export interface LegStyle {
   drawcord?: boolean;
   turnUp?: boolean;
   crumple: number;
+  cloth: "Soft" | "Tailored";
+  full: number;
 }
 
 export type ShoeKind = "oxford" | "derby" | "loafer" | "chelsea" | "chukka" | "sneaker" | "runner";
@@ -108,6 +116,8 @@ export const fitKey = (fit: Fit): FitKey => (fit === "skinny" ? "slim" : fit);
 
 /** Added radius by fit, from the circumference ease in mannequin-3d.md 5.4. Nothing is skin tight. */
 const EASE: Record<FitKey, number> = { slim: 0.0105, straight: 0.017, relaxed: 0.027, wide: 0.032, oversized: 0.04 };
+
+const FULL: Record<FitKey, number> = { slim: 0.75, straight: 1, relaxed: 1.15, wide: 1.2, oversized: 1.3 };
 
 const CRUMPLE: Partial<Record<Texture, number>> = {
   linen: 1.7, denim: 1.2, flannel: 0.9, wool: 0.75, "heavy wool": 0.55, "heavy knit": 0.7, knit: 0.85,
@@ -121,41 +131,44 @@ export function topStyle(g: Pick<SceneGarment, "template" | "sub" | "fit" | "tex
     neck: "crew", sleeve: 0.215, hem: 0.92, ease: e, sleeveEase: e * 0.55 + 0.004, cuffR: 0.054 + e * 0.6,
     taper: { slim: 0.34, straight: 0.17, relaxed: 0.07, wide: 0.05, oversized: 0.02 }[fit],
     ribHem: false, ribCuff: false, openTop: 0, openHem: 0, buttons: 0, lapel: 0, cuffBand: false,
-    shoulder: 0, line: 0, sleeveTop: 0.047 + e * 0.3, cutaway: 0.06, crumple: CRUMPLE[g.texture] ?? 1, drape: 0, waist: 0, flare: 0,
+    shoulder: 0, line: 0, yoke: 0, sleeveTop: 0.047 + e * 0.3, cutaway: 0.06, crumple: CRUMPLE[g.texture] ?? 1, drape: 0, waist: 0, flare: 0,
+    cloth: "Soft", full: FULL[fit],
   };
   const long = { sleeve: 0.6, cuffR: 0.037 + e * 0.35 };
+  // Shirts, polos and tees fall from the shoulders and the chest with ease: the chest under them is not moulded.
+  const soft = { yoke: 0.214 + loose * 0.006, drape: 0.85 };
   switch (g.template) {
     case "tee":
-      return base;
+      return { ...base, ...soft };
     case "polo": {
       const longSleeve = g.sub.startsWith("long-sleeve");
       return {
-        ...base, neck: "polo", placket: "short", buttons: 3, ribHem: g.sub !== "pique polo", ribCuff: true,
+        ...base, ...soft, neck: "polo", placket: "short", buttons: 3, ribHem: g.sub !== "pique polo", ribCuff: true,
         hem: 0.935, sleeve: longSleeve ? 0.6 : 0.215, cuffR: longSleeve ? 0.035 + e * 0.2 : 0.05 + e * 0.35,
       };
     }
     case "shirt":
       return {
-        ...base, ...long, neck: "shirt", placket: "full", buttons: 7, cuffBand: true, hem: 0.875,
+        ...base, ...soft, ...long, neck: "shirt", placket: "full", buttons: 7, cuffBand: true, hem: 0.875,
         cuffR: 0.033 + e * 0.2, sleeveEase: e * 0.7 + 0.005,
         chestPockets: g.sub === "flannel shirt" || g.sub === "oxford shirt",
       };
     case "knit": {
       const heavy = g.sub === "heavy knit sweater";
       return {
-        ...base, ...long, ribHem: true, ribCuff: true, hem: 0.945,
+        ...base, ...long, cloth: "Knit", ribHem: true, ribCuff: true, hem: 0.945,
         ease: e + (heavy ? 0.008 : 0.003), sleeveEase: e * 0.6 + (heavy ? 0.011 : 0.006),
         cuffR: heavy ? 0.04 : 0.036,
       };
     }
     case "cardigan":
       return {
-        ...base, ...long, neck: "cardigan", ribHem: true, ribCuff: true, hem: 0.9, buttonY: 1.2, openTop: 0.5,
+        ...base, ...long, cloth: "Knit", neck: "cardigan", ribHem: true, ribCuff: true, hem: 0.9, buttonY: 1.2, openTop: 0.5,
         buttons: 5, drape: 0.5, cuffR: 0.039, ease: e + 0.006, sleeveEase: e * 0.6 + 0.008, patchPockets: true,
       };
     case "waistcoat":
       return {
-        ...base, neck: "waistcoat", sleeve: 0, hem: 1.035, buttonY: 1.215, openTop: 0.62, openHem: 0.2,
+        ...base, cloth: "Tailored", neck: "waistcoat", sleeve: 0, hem: 1.035, buttonY: 1.215, openTop: 0.62, openHem: 0.2,
         buttons: 5, ease: e * 0.55 + 0.004, taper: 0.5,
       };
     case "overshirt":
@@ -166,13 +179,13 @@ export function topStyle(g: Pick<SceneGarment, "template" | "sub" | "fit" | "tex
       };
     case "hooded":
       return {
-        ...base, ...long, neck: "hood", hood: true, ribHem: true, ribCuff: true, hem: 0.91,
+        ...base, ...long, cloth: "Knit", neck: "hood", hood: true, ribHem: true, ribCuff: true, hem: 0.91,
         ease: e + 0.008, sleeveEase: e * 0.6 + 0.012, cuffR: 0.042,
       };
     case "blazer": {
       const soft = g.sub === "unstructured blazer" || g.sub === "linen suit jacket" || g.sub === "casual suit jacket";
       return {
-        ...base, ...long, neck: "lapel", sleeve: 0.578, hem: 0.815, buttonY: 1.135, openTop: 0.52, openHem: 0.24,
+        ...base, ...long, cloth: "Tailored", neck: "lapel", sleeve: 0.578, hem: 0.815, buttonY: 1.135, openTop: 0.52, openHem: 0.24,
         cutaway: 0.13, line: (soft ? 0.243 : 0.25) + loose * 0.005, sleeveTop: 0.047 + loose * 0.004,
         buttons: 2, lapel: 0.074, flapPockets: true, cuffR: 0.042 + loose * 0.003,
         ease: e * 0.6 + 0.012, sleeveEase: e * 0.25 + 0.0095, taper: 0.55, shoulder: soft ? 0.003 : 0.007,
@@ -191,7 +204,7 @@ export function topStyle(g: Pick<SceneGarment, "template" | "sub" | "fit" | "tex
     case "coat": {
       const parka = g.sub === "parka", trench = g.sub === "trench coat", mac = g.sub === "mac";
       return {
-        ...base, ...long, neck: parka ? "hood" : mac ? "turndown" : "lapel", hood: parka,
+        ...base, ...long, cloth: "Tailored", neck: parka ? "hood" : mac ? "turndown" : "lapel", hood: parka,
         sleeve: 0.598, hem: parka ? 0.73 : 0.525, ease: e * 0.55 + (parka ? 0.034 : 0.022),
         sleeveEase: e * 0.2 + (parka ? 0.018 : 0.0115), cuffR: parka ? 0.05 : 0.046, taper: trench ? 0.45 : 0.14,
         line: (parka || mac ? 0.254 : 0.262) + loose * 0.005, sleeveTop: (parka ? 0.055 : trench ? 0.046 : 0.048) + loose * 0.004,
@@ -223,6 +236,7 @@ export function legStyle(g: Pick<SceneGarment, "template" | "sub" | "fit" | "tex
   const s: LegStyle = {
     ...shape, crease: !jeans && !jogger && g.sub !== "corduroy trousers" && g.sub !== "linen trousers",
     break: 1, jeans, jogger, drawcord: jogger || g.sub === "linen trousers", crumple: CRUMPLE[g.texture] ?? 1,
+    cloth: jeans || jogger || g.sub === "linen trousers" || g.sub === "corduroy trousers" ? "Soft" : "Tailored", full: FULL[fit],
   };
   if (jogger) return { ...s, knee: s.knee + 0.004, hemR: 0.049, hemFront: 0.105, hemBack: 0.09, break: 0 };
   if (g.template === "shorts") return { ...s, knee: s.thigh - 0.012, hemR: s.thigh - 0.016, hemFront: 0.56, hemBack: 0.56, break: 0 };

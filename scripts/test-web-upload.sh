@@ -39,6 +39,8 @@ has 'cloudfront create-invalidation --distribution-id dist'
 # The one call that deletes leaves the hashed assets and the entry pages alone.
 [ "$(grep -c -- '--delete' "${tmp}/calls")" = 1 ] || fail "exactly one deleting sync"
 grep -- '--delete' "${tmp}/calls" | grep -q -- '--exclude assets/\*' || fail "assets are never deleted"
+grep -- '--delete' "${tmp}/calls" | grep -q -- '--exclude downloads/\*' || fail "downloads are never deleted"
+! grep -qE 's3 rm|s3://web/downloads' "${tmp}/calls" || fail "the web upload never touches downloads/"
 assets_at="$(grep -n 's3://web/assets' "${tmp}/calls" | cut -d: -f1)"
 index_at="$(grep -n 's3://web/index.html' "${tmp}/calls" | cut -d: -f1)"
 [ "$assets_at" -lt "$index_at" ] || fail "assets go up before index.html"

@@ -13,7 +13,7 @@ function update(): void {
   theme = choice !== "auto" ? choice : system?.matches ? "linen" : "dusk";
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute("content", theme === "linen" ? "#F6F1E8" : "#10121F");
+  meta?.setAttribute("content", theme === "linen" ? "#ffffff" : "#0e0e0f");
   listeners.forEach((l) => l());
 }
 

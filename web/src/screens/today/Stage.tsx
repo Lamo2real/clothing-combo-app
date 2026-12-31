@@ -1,24 +1,57 @@
-// The sky and what stands in front of it: the flat view first, then the live mannequin fades in over it. Nothing here
+// What stands in front of the backdrop: the flat view first, then the live mannequin fades in over it. Nothing here
 // is ever waited for by a button.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { SceneHandle } from "../../shared/scene";
 import type { Garment } from "../../shared/types";
-import { IconButton, SunGlow, reducedMotion, useTheme } from "../../ui";
-import { Flat, Form, type View } from "./Flat";
+import { Icon, IconButton, reducedMotion, useTheme } from "../../ui";
+import { Flat, type View } from "./Flat";
 import { loadScene, toScene } from "./scene";
 
 export type Area = "full" | "torso" | "legs" | "feet";
 
-export function Stage({ pieces, neighbours, turn, inset, area, glow }: {
+/** A tap moves less than this and lasts no longer than this; two of them this close together are a double tap. */
+const TAP = { px: 10, ms: 300, between: 320, apart: 32 };
+
+interface Tap { x: number; y: number; at: number }
+
+/** Watches only: nothing is held back or delayed, so one finger turns the figure as soon as it moves. */
+function useDoubleTap(double: () => void) {
+  const down = useRef<(Tap & { id: number }) | null>(null);
+  const last = useRef<Tap | null>(null);
+  return {
+    onPointerDown(e: PointerEvent) {
+      const onFigure = e.button <= 0 && !(e.target as Element).closest("button, a, [role=dialog]");
+      down.current = onFigure && !down.current ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+    },
+    onPointerUp(e: PointerEvent) {
+      const from = down.current;
+      down.current = null;
+      if (!from || from.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP.px || e.timeStamp - from.at > TAP.ms) return void (last.current = null);
+      const before = last.current;
+      if (before && e.timeStamp - before.at < TAP.between && Math.hypot(e.clientX - before.x, e.clientY - before.y) < TAP.apart) {
+        last.current = null;
+        double();
+      } else last.current = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    },
+    onPointerCancel() {
+      down.current = null;
+    },
+  };
+}
+
+export function Stage({ pieces, neighbours, turn, area, onDoubleTap, inert, children }: {
   /** Empty when there is no outfit. */
   pieces: Garment[];
   /** Outfits that may come next, to be made ready ahead. */
   neighbours: Garment[][];
   turn: -1 | 0 | 1;
-  /** Height of the sheet lying over the bottom of the stage. */
-  inset: number;
   area: Area;
-  glow: number;
+  onDoubleTap(): void;
+  /** Under the open sheet. */
+  inert: boolean;
+  /** What lies in the stage's top left corner. */
+  children: ReactNode;
 }) {
   const theme = useTheme();
   const box = useRef<HTMLDivElement>(null);
@@ -27,8 +60,14 @@ export function Stage({ pieces, neighbours, turn, inset, area, glow }: {
   const [live, setLive] = useState(false);
   const [view, setView] = useState<View>("front");
   const [broken, setBroken] = useState(false);
+  const [pop, setPop] = useState(0);
   const shown = useRef("");
   const themeAtStart = useRef(theme);
+  const tap = useDoubleTap(() => {
+    if (!pieces.length) return;
+    setPop((n) => n + 1);
+    onDoubleTap();
+  });
 
   useEffect(() => {
     let gone = false;
@@ -84,7 +123,6 @@ export function Stage({ pieces, neighbours, turn, inset, area, glow }: {
     if (scene && coming !== "[]") scene.prefetch(JSON.parse(coming));
   }, [scene, coming]);
   useEffect(() => scene?.setTheme(theme), [scene, theme]);
-  useEffect(() => scene?.setBottomInset(inset), [scene, inset]);
   useEffect(() => scene?.focus(area), [scene, area]);
   useEffect(() => {
     if (!scene || typeof ResizeObserver !== "function") return;
@@ -96,10 +134,9 @@ export function Stage({ pieces, neighbours, turn, inset, area, glow }: {
   const dressed = pieces.length > 0;
   const on = live && dressed;
   return (
-    <div ref={box} className={`stage${on ? " stage--live" : ""}`} data-inset={inset}>
-      <SunGlow play={glow} />
-      {dressed ? <Flat pieces={pieces} view={view} /> : <Form />}
-      {broken && dressed && <p className="stage__note caption" role="status">The 3D view is not available, so the pieces are shown flat.</p>}
+    <div ref={box} className={`stage${on ? " stage--live" : ""}`} inert={inert} {...tap}>
+      {dressed && <Flat pieces={pieces} view={view} />}
+      {broken && dressed && <p className="stage__note meta" role="status">The 3D view is not available, so the pieces are shown flat</p>}
       <canvas
         ref={canvas}
         className="stage__canvas"
@@ -107,29 +144,29 @@ export function Stage({ pieces, neighbours, turn, inset, area, glow }: {
         aria-label={`Mannequin wearing: ${pieces.map((g) => g.name).join(", ")}`}
         aria-hidden={!on}
       />
+      {pop > 0 && (
+        <span key={pop} className="stage__pop" aria-hidden="true" onAnimationEnd={() => setPop(0)}>
+          <Icon name="heart" size={96} filled />
+        </span>
+      )}
+      <div className="today__top">{children}</div>
       {dressed && (
         <div className="stage__controls">
-          {on && <IconButton icon="rotateLeft" label="Rotate left" onClick={() => scene?.rotateBy(-45)} />}
           {/* Not "Back": that is the button for the outfit before. */}
-          <button
-            type="button"
-            className="icon-btn stage__turn"
-            data-press=""
-            aria-label="Turn around"
-            title="Turn around"
+          <IconButton
+            icon="turn"
+            label="Turn around"
+            className="stage__turn"
             aria-pressed={view === "back"}
             onClick={() => {
               const next = view === "front" ? "back" : "front";
               setView(next);
               scene?.faceTo(next);
             }}
-          >
-            <svg className="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 9h15l-3.5-3.500M20 15H5l3.500 3.500" />
-            </svg>
-          </button>
-          {on && <IconButton icon="rotateRight" label="Rotate right" onClick={() => scene?.rotateBy(45)} />}
+          />
+          {/* A drag does this; these show only to the keyboard, and a screen reader finds them. */}
+          {on && <IconButton icon="rotateLeft" label="Rotate left" className="stage__by" onClick={() => scene?.rotateBy(-45)} />}
+          {on && <IconButton icon="rotateRight" label="Rotate right" className="stage__by" onClick={() => scene?.rotateBy(45)} />}
         </div>
       )}
     </div>

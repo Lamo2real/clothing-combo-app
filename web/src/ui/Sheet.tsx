@@ -6,7 +6,8 @@ import { IconButton } from "./Button";
 import { jump, reducedMotion, spring } from "./motion";
 
 const FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-let openSheets = 0;
+/** The open dialogs, the top one last. */
+const stack: HTMLElement[] = [];
 
 export function trapTab(e: { key: string; shiftKey: boolean; preventDefault(): void }, box: HTMLElement): void {
   if (e.key !== "Tab") return;
@@ -43,17 +44,28 @@ function Panel({ open, onClose, onGone, title, children }: SheetProps & { onGone
   const drag = useRef<{ y: number; at: number; dy: number } | null>(null);
   const openNow = useRef(open);
   const entered = useRef(false);
+  const close = useRef(onClose);
+  useEffect(() => void (close.current = onClose));
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const root = document.getElementById("root");
-    openSheets++;
+    const box = panel.current!;
+    stack.push(box);
     if (root) root.inert = true;
     document.documentElement.classList.add("no-scroll");
-    const box = panel.current!;
     (box.querySelector<HTMLElement>("[data-autofocus]") ?? box).focus({ preventScroll: true });
+    // What had focus can go away while the sheet is open (Edit swaps the buttons for a form): keys still work.
+    const lost = (e: globalThis.KeyboardEvent) => {
+      if (e.target !== document.body || stack.at(-1) !== box) return;
+      if (e.key === "Escape") close.current();
+      else trapTab(e, box);
+    };
+    document.addEventListener("keydown", lost);
     return () => {
-      if (!--openSheets) {
+      document.removeEventListener("keydown", lost);
+      stack.splice(stack.indexOf(box), 1);
+      if (!stack.length) {
         if (root) root.inert = false;
         document.documentElement.classList.remove("no-scroll");
       }

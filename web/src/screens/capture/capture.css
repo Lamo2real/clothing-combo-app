@@ -1,13 +1,23 @@
-.cap-ways { display: grid; gap: var(--space-2); }
-.cap-section { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+/* Side by side while both words fit, one under the other with large text. */
+.cap-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: var(--space-2); }
+.cap-ways .btn { min-width: 0; padding: var(--space-1) var(--space-3); white-space: normal; }
+.cap-drop__hint { display: none; }
+/* The pieces to check, and what has just been added. */
+.cap-list { margin: 0; padding: 0; list-style: none; }
+.cap-mini { display: block; flex: none; width: 48px; }
+.cap-recent { display: none; }
+.tile__done { position: absolute; right: var(--space-1); bottom: var(--space-1); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); }
+.tile__open { display: block; width: 100%; padding: 0; border: 0; background: none; }
+.cap-section { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
 .cap-section__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .cap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cap-row--start { justify-content: flex-start; }
+.cap-rows { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--line); }
+.cap-rows > p { padding-top: var(--space-2); }
 .cap-note {
   display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-card);
-  background: var(--raised); font-size: 15px; line-height: 22px;
+  background: var(--surface); font-size: 0.9375rem; line-height: 1.25rem;
 }
-.cap-note .icon { margin-top: 1px; }
 .cap-note--stack { flex-direction: column; }
 .cap-note ul { margin: 0; padding-left: var(--space-4); overflow-wrap: anywhere; }
 .cap-problem { color: var(--danger); }
@@ -18,49 +28,54 @@
 }
 .cap-sticky .btn--primary { flex: 1; }
 
-/* Review grid */
-.review { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.review__card {
-  display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-1); padding: var(--space-2);
-  border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface);
-  content-visibility: auto; contain-intrinsic-size: auto 230px;
+/* Photo tiles: square corners, 1 px apart, edge to edge. */
+.tiles, .review { margin: 0 calc(-1 * var(--gutter)); padding: 0; list-style: none; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
+.tile { position: relative; }
+/* Over a photo, so black and white in both themes. */
+.tile .progress { position: absolute; left: var(--space-2); right: var(--space-2); bottom: var(--space-2); background: rgb(0 0 0 / 0.45); }
+.tile .progress__fill { background: #fff; }
+.tile__note {
+  position: absolute; top: 0; left: 0; right: 0; padding: 2px var(--space-1); overflow: hidden; background: var(--bg);
+  font-size: 0.75rem; line-height: 1rem;
 }
-.review__photos { display: grid; grid-template-columns: repeat(2, minmax(0, 124px)); justify-content: center; gap: var(--space-2); }
-.review__photos figure { margin: 0; text-align: center; }
-.review__actions { display: flex; flex-wrap: wrap; gap: 0; }
-.review__actions .btn { padding: 0 4px; font-size: 14px; }
-.review__remove { margin-left: auto; }
+.tile--more { display: grid; place-items: center; aspect-ratio: 3 / 4; background: var(--surface); font-weight: 600; }
+.tiles__waiting { display: block; aspect-ratio: 3 / 4; background: var(--surface); }
+/* Your own photos fill their tile. */
+.tiles .thumb img, .cap-recent .thumb img, .cap-mini img, .review .thumb img, .pair .thumb img, .cam__shot .thumb img { inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* Upload queue */
-.queue { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.queue__tile { display: flex; align-items: center; gap: var(--space-3); }
-.queue__tile > .thumb { flex: none; width: 56px; border-radius: var(--radius-chip); }
-.queue__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); font-size: 15px; line-height: 22px; }
+/* The import: front and back touch, pairs stand apart. */
+.review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.review li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+.review__item { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; width: 100%; padding: 0; border: 0; background: none; }
+.review__item:focus-visible { outline-offset: -2px; }
+.review__none { display: grid; place-items: center; background: var(--surface); color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; }
+.review--single { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
+.review--single .review__item { grid-template-columns: minmax(0, 1fr); }
+.pair { display: flex; justify-content: center; gap: var(--space-2); padding-bottom: var(--space-3); }
+.pair figure { flex: 0 1 180px; margin: 0; text-align: center; }
 
-/* Check these */
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.check-grid li { content-visibility: auto; contain-intrinsic-size: auto 180px; }
-.check-grid__item {
-  display: flex; flex-direction: column; gap: var(--space-1); width: 100%; padding: 0; border: 0; border-radius: var(--radius-card);
-  background: none; text-align: left; font-size: 13px; line-height: 18px;
-}
+/* Upload problems */
+.queue { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.queue__row { display: flex; align-items: center; gap: var(--space-3); }
+.queue__row > .thumb { flex: none; width: 56px; }
+.queue__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); font-size: 0.9375rem; line-height: 1.25rem; }
+
+/* Check this one */
 .check { display: flex; flex-direction: column; gap: var(--space-4); }
 .check__photo { display: flex; justify-content: center; }
 .check__photo > .thumb { width: min(100%, 240px); }
-.check__label { font-size: 15px; line-height: 22px; font-weight: 500; }
-.field select {
-  width: 100%; min-height: 48px; padding: 0 var(--space-3); border: 1.5px solid var(--control);
-  border-radius: var(--radius-card); background: var(--surface);
-}
+.check__label { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--space-1); }
-.swatch { height: 44px; padding: 0; border: 1px solid var(--control); border-radius: var(--radius-chip); }
-.swatch[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: -1px; box-shadow: inset 0 0 0 5px var(--surface); }
-.swatch--pick { width: 100%; padding: 4px; background: var(--raised); cursor: pointer; }
+.swatch { width: 44px; height: 44px; justify-self: center; padding: 0; border: 1px solid var(--control); border-radius: 50%; }
+.swatch[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; box-shadow: inset 0 0 0 3px var(--raised); }
+.field .swatches .swatch--pick { width: 44px; min-height: 44px; padding: 4px; border: 1px solid var(--control); border-radius: 50%; background: var(--fill); cursor: pointer; }
 .swatch--pick::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch--pick::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .check__confirm {
   position: sticky; bottom: calc(-1 * var(--space-5) - env(safe-area-inset-bottom)); z-index: 3; display: flex; flex-direction: column; gap: var(--space-2);
   margin: 0 calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
-  background: var(--surface); border-top: 1px solid var(--line);
+  background: var(--raised); border-top: 1px solid var(--line);
 }
 .check__confirm .btn--primary { flex: 1; }
 
@@ -90,7 +105,9 @@
 .cam {
   position: fixed; inset: 0; z-index: 32; display: flex; flex-direction: column; background: #000; color: #f5f3ee;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  --text: #f5f3ee; --bg: #000; --control: #8a8a8a; --raised: #2a2a2a; --surface: #161616; --dusk: #f5f3ee; --line: #333; --muted: #c4c4c4;
+  /* Its own colours in both themes. */
+  color-scheme: dark; --text: #fafafa; --bg: #000; --control: #8a8a8a; --raised: #232325; --surface: #262628; --fill: #262628; --line: #333; --muted: #c4c4c4;
+  --accent: #fafafa; --on-accent: #0e0e0f; --focus: #fafafa; --danger: #ff6b6b;
 }
 .cam:focus { outline: none; }
 .cam__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); }
@@ -112,9 +129,9 @@
 .cam__problem { padding: var(--space-2) var(--space-4); text-align: center; font-size: 15px; line-height: 22px; }
 .cam__tray { display: flex; flex: none; justify-content: safe center; gap: var(--space-2); min-height: 72px; margin: 0; padding: 4px var(--space-2); overflow-x: auto; list-style: none; scrollbar-width: none; }
 .cam__bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-4); }
-.cam__shot { position: relative; flex: none; display: block; width: 48px; padding: 0; border: 1px solid var(--control); border-radius: var(--radius-chip); background: none; overflow: hidden; }
-.cam__shot .thumb { border-radius: 0; }
-.cam__shot--now { border: 2px solid #f7f3e8; }
+.cam__shot { position: relative; flex: none; display: flex; gap: 1px; padding: 0; border: 0; background: none; overflow: hidden; }
+.cam__shot .thumb { width: 48px; }
+.cam__shot--now { outline: 2px solid #fafafa; outline-offset: -2px; }
 .cam__redo { position: absolute; inset: auto 0 0; background: rgb(0 0 0 / 0.7); font-size: 11px; line-height: 16px; }
 .cam__shutter { grid-column: 2; width: 72px; height: 72px; padding: 0; border: 4px solid #fff; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 3px #000; }
 .cam__shutter:disabled { opacity: 0.35; }
@@ -126,14 +143,25 @@
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
 }
 .cam__panel:focus { outline: none; }
+.cam__panel .btn--outlined { background: #38383b; }
+.cam__grip { width: 36px; height: 4px; margin: calc(-1 * var(--space-2)) auto 0; border-radius: 2px; background: var(--control); }
 .cam__sides { display: flex; justify-content: center; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .cam__sides li { display: flex; flex-direction: column; gap: var(--space-2); width: 120px; }
 .cam__panel-actions { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; max-width: 480px; margin: 0 auto; }
 
 @media (min-width: 900px) {
   .capture.screen--narrow { max-width: 880px; }
-  .cap-ways { display: flex; flex-wrap: wrap; }
-  .cap-section > .btn { align-self: flex-start; }
+  /* A place to drop photos, with both ways in the middle of it. */
+  .cap-drop { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-8) var(--space-5); border: 1px dashed var(--control); border-radius: var(--radius-card); }
+  .cap-drop__hint { display: block; }
+  .cap-ways { display: flex; flex-wrap: wrap; justify-content: center; }
+  .cap-ways .btn { min-width: 200px; }
+  .cap-recent { display: flex; flex-direction: column; gap: var(--space-2); }
+  .cap-recent ul { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; }
+  .tiles, .review { margin: 0; }
+  .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .review { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .review--single { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .cap-sticky { bottom: 0; margin: 0; padding-left: 0; padding-right: 0; }
   .cap-sticky .cap-row { justify-content: flex-end; }
   .cap-sticky .btn--primary { flex: none; min-width: 220px; }

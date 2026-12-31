@@ -1,58 +1,45 @@
-/* "Last Light Tailoring", docs/research/visual-direction.md section 2. Colours are exactly the listed ones. */
+/* docs/design.md. No hue in the interface except red; themes are stored as dusk and linen and read as Dark and Light. */
 :root,
 :root[data-theme="dusk"] {
   color-scheme: dark;
-  --bg: #10121f;
-  --surface: #191c2b;
-  --raised: #232637;
-  --line: #34384a;
-  --control: #767b93;
-  --text: #f3ede3;
-  --muted: #b9b2a8;
-  --accent: #f2b279;
-  --on-accent: #1c1420;
-  --coral: #f09089;
-  --dusk: #b3a6e6;
-  --success: #9cc9a4;
-  --danger: #ff9d90;
-  --focus: #ffd6a8;
-  --brass: var(--accent);
-  --sky: var(--sky-dusk);
-  --shadow: 0 12px 40px rgb(3 4 10 / 0.45);
-  --scrim: rgb(6 7 14 / 0.6);
-  /* The warm light of the Wear today button. */
-  --light: rgb(255 244 226 / 0.75);
+  --bg: #0e0e0f;
+  --surface: #1a1a1c;
+  --raised: #232325;
+  --line: #2c2c2f;
+  --control: #7a7a80;
+  --text: #fafafa;
+  --muted: #a8a8ae;
+  --accent: #fafafa;
+  --on-accent: #0e0e0f;
+  --like: #ff4356;
+  --danger: #ff6b6b;
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.45);
 }
 
 :root[data-theme="linen"] {
   color-scheme: light;
-  --bg: #f6f1e8;
-  --surface: #fffbf5;
-  --raised: #ece4d7;
-  --line: #ddd3c3;
-  --control: #837969;
-  --text: #171a2b;
-  --muted: #5a554e;
-  --accent: #1f2a4a;
-  --on-accent: #fffbf5;
-  --coral: #a33a45;
-  --dusk: #554a93;
-  --success: #2c613d;
-  --danger: #9e2d29;
-  --focus: #8f4718;
-  --brass: #8a4c17;
-  --sky: var(--sky-linen);
-  --shadow: 0 12px 40px rgb(60 44 24 / 0.16);
-  --scrim: rgb(30 24 16 / 0.36);
-  --light: rgb(255 214 168 / 0.45);
+  --bg: #ffffff;
+  --surface: #f3f3f4;
+  --raised: #ffffff;
+  --line: #e3e3e6;
+  --control: #85858c;
+  --text: #0e0e0f;
+  --muted: #66666c;
+  --accent: #0e0e0f;
+  --on-accent: #ffffff;
+  --like: #e0263a;
+  --danger: #c8202f;
+  --scrim: rgb(0 0 0 / 0.4);
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.14);
 }
 
-:root {
-  --sky-dusk: linear-gradient(180deg, #232850 0%, #6e5a86 46%, #c9807a 68%, #edb48a 74%, #2a2233 75%, #10121f 100%);
-  --sky-linen: linear-gradient(180deg, #c3cedf 0%, #e9dacd 58%, #f5dfc2 74%, #d8cbb8 75%, #f6f1e8 100%);
+/* What fills fields, chips and secondary buttons. On a raised dark sheet the plain surface would sink into it. */
+:root { --fill: var(--surface); }
+:root:not([data-theme="linen"]) :is(.sheet, .toast, .update) { --fill: #303034; }
 
-  /* The two web fonts wait for the owner's approval: system faces until then. */
-  --font-display: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+:root {
+  --focus: var(--text);
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   --space-1: 4px;
@@ -65,26 +52,41 @@
   --space-8: 72px;
   --gutter: var(--space-4);
   --radius-chip: 8px;
-  --radius-card: 14px;
-  --radius-sheet: 24px;
+  --radius-card: 12px;
+  --radius-sheet: 20px;
   --radius-pill: 999px;
   --target: 44px;
-  --cta: 52px;
+  --cta: 48px;
 
   --dur-press: 90ms;
-  --dur-fast: 160ms;
-  --dur-base: 280ms;
-  --dur-slow: 480ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
-  --ease-both: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-out: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  --tabbar: calc(64px + env(safe-area-inset-bottom));
+  --tabbar: calc(56px + env(safe-area-inset-bottom));
+  --rail: 0px;
 }
 
 @media (min-width: 900px) {
   :root {
     --gutter: var(--space-6);
     --tabbar: 0px;
+    --rail: 96px;
   }
+}
+@media (min-width: 1264px) {
+  :root { --rail: 220px; }
+}
+
+/* Old names, only for screen styles not rebuilt yet. Do not use; delete each with its last use. */
+:root {
+  --brass: var(--text);
+  --dusk: var(--text);
+  /* Also used for words, so the red that passes as text. */
+  --coral: var(--danger);
+  --font-display: var(--font-ui);
+  /* A background image, because one screen puts it where only an image may go. */
+  --sky: linear-gradient(var(--surface), var(--surface));
 }

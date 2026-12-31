@@ -1,0 +1,225 @@
+# Builds the Mac (.dmg) and Windows (.exe) desktop apps (desktop/) and publishes them under downloads/ of the web
+# bucket (docs/DEPLOYMENT.md, section 9). Runs when desktop/ changes on main, or by hand from main. The same settings
+# as deploy.yml; without them the run ends green with a notice. Optional: the secret TAURI_SIGNING_PRIVATE_KEY (with
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one) and the variable TAURI_UPDATER_PUBKEY turn self-update on.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "!desktop/**/*.md"
+      - ".github/workflows/desktop.yml"
+      - "scripts/publish-desktop.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  TF_IN_AUTOMATION: "1"
+  TF_STATE_KEY: wardrobe/prod/terraform.tfstate
+  TERRAFORM_VERSION: "1.15.8"
+
+jobs:
+  # Reads the app's address and where to publish from the Terraform state. Changes nothing.
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      enabled: ${{ steps.outputs.outputs.enabled }}
+      app_url: ${{ steps.outputs.outputs.app_url }}
+      web_bucket: ${{ steps.outputs.outputs.web_bucket }}
+      distribution_id: ${{ steps.outputs.outputs.distribution_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: check the repository settings
+        id: check
+        env:
+          ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          BOUNDARY: ${{ secrets.ROLE_BOUNDARY_ARN }}
+        run: bash scripts/preflight.sh
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: read the deployed addresses
+        id: outputs
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: infra/envs/prod
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=${STATE_BUCKET}" \
+            -backend-config="key=${TF_STATE_KEY}" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true"
+          json="$(terraform output -json)"
+          if [ "$(jq 'has("app_url")' <<<"$json")" != "true" ]; then
+            echo "::notice::The app is not deployed yet. Run this workflow by hand after the first deploy."
+            exit 0
+          fi
+          output() { jq -er --arg n "$1" '.[$n].value' <<<"$json"; }
+          {
+            echo "app_url=$(output app_url)"
+            echo "web_bucket=$(output web_bucket)"
+            echo "distribution_id=$(output distribution_id)"
+            echo "enabled=true"
+          } >> "$GITHUB_OUTPUT"
+
+  # npm and cargo run here, so this job has no AWS credentials and no way to ask for them.
+  build:
+    needs: plan
+    if: needs.plan.outputs.enabled == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: mac, os: macos-15 }
+          - { target: windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+      - name: tools
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          npm ci
+          rustup update stable --no-self-update
+          rustup default stable
+          if [ "$TARGET" = "mac" ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+      # Cargo may drop crates the committed lock does not need, never add or move one. Everything after uses --locked.
+      - name: resolve from the pinned lock
+        working-directory: desktop/src-tauri
+        run: |
+          cp Cargo.lock "${RUNNER_TEMP}/Cargo.lock.committed"
+          cargo metadata --format-version 1 >/dev/null
+          python -I ../../scripts/check-cargo-lock.py "${RUNNER_TEMP}/Cargo.lock.committed" Cargo.lock
+      # On the Mac only: Tauri's Windows test programs do not start without an application manifest.
+      - name: tests
+        if: matrix.target == 'mac'
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+      - name: build the installer
+        env:
+          WARDROBE_APP_URL: ${{ needs.plan.outputs.app_url }}
+          TARGET: ${{ matrix.target }}
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          version="1.${GITHUB_RUN_NUMBER}.0"
+          config="${RUNNER_TEMP}/release.json"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$PUBKEY" ]; then
+            jq -n --arg v "$version" --arg key "$PUBKEY" --arg url "${WARDROBE_APP_URL%/}/downloads/latest.json" \
+              '{version: $v, bundle: {createUpdaterArtifacts: true},
+                plugins: {updater: {pubkey: $key, endpoints: [$url], windows: {installMode: "passive"}}}}' >"$config"
+          else
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            echo "::notice::No update key: the installer is built without self-update."
+            jq -n --arg v "$version" '{version: $v}' >"$config"
+          fi
+          if [ "$TARGET" = "mac" ]; then
+            args=(--target universal-apple-darwin --bundles "app,dmg")
+          else
+            args=(--bundles nsis)
+          fi
+          npx --no-install tauri build --ci --config "$config" "${args[@]}" -- --locked
+      - name: collect
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          out="${RUNNER_TEMP}/out"
+          mkdir -p "$out"
+          one() {
+            local found=()
+            while IFS= read -r f; do found+=("$f"); done < <(compgen -G "$1" || true)
+            [ "${#found[@]}" -eq 1 ] || { echo "::error::Expected one file at $1, found ${#found[@]}." >&2; return 1; }
+            printf '%s\n' "${found[0]}"
+          }
+          if [ "$TARGET" = "mac" ]; then
+            base=src-tauri/target/universal-apple-darwin/release/bundle
+            # Signed ad hoc (no Apple certificate): without a whole seal a downloaded copy is called damaged.
+            codesign --verify --deep --strict --verbose=2 "${base}/macos/Wardrobe.app"
+            installer="$(one "${base}/dmg/*.dmg")"
+            cp "$installer" "${out}/Wardrobe.dmg"
+            update="${base}/macos/Wardrobe.app.tar.gz"
+          else
+            installer="$(one "src-tauri/target/release/bundle/nsis/*-setup.exe")"
+            cp "$installer" "${out}/Wardrobe-Setup.exe"
+            update="$installer"
+          fi
+          if [ -s "${update}.sig" ]; then
+            cp "$update" "${out}/update.bin"
+            cp "${update}.sig" "${out}/update.sig"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+          if-no-files-found: error
+
+  # Runs no npm or cargo code: it copies what the build made. Only when both builds passed.
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: ${{ runner.temp }}/build
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: publish the installers and the manifest
+        env:
+          BUILD_DIR: ${{ runner.temp }}/build
+          WEB_BUCKET: ${{ needs.plan.outputs.web_bucket }}
+          DISTRIBUTION_ID: ${{ needs.plan.outputs.distribution_id }}
+          APP_URL: ${{ needs.plan.outputs.app_url }}
+        run: |
+          VERSION="1.${GITHUB_RUN_NUMBER}.0" bash scripts/publish-desktop.sh

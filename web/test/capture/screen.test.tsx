@@ -111,6 +111,12 @@ async function choose(label: string, files: File[]) {
   Object.defineProperty(input, "files", { configurable: true, value: files });
   await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
 }
+/** The row opens the first piece; the one that did not work comes after those to confirm. */
+async function openFailed() {
+  await click(/^Needs a look/);
+  await click("Later");
+  await until(() => text().includes("This one did not work"));
+}
 const photo = (name: string, seconds: number) => new File([name.repeat(3)], name, { type: "image/jpeg", lastModified: seconds * 1000 });
 const added = () => store.getState().garments.filter((g) => !g.id.startsWith("demo-"));
 
@@ -118,7 +124,7 @@ describe("camera", () => {
   it("asks only on tap, takes front and back, and queues the item when done", async () => {
     await show();
     expect(getUserMedia).not.toHaveBeenCalled();
-    await click("Use camera");
+    await click("Take photos");
     await click("Take front photo");
     await click("Take back photo");
     await until(() => button("Item 1: retake or remove"));
@@ -131,7 +137,7 @@ describe("camera", () => {
 
   it("retakes and removes from the tray", async () => {
     await show();
-    await click("Use camera");
+    await click("Take photos");
     await click("Take front photo");
     await click("Skip back");
     await click("Item 1: retake or remove");
@@ -161,7 +167,7 @@ describe("camera", () => {
   ])("offers other ways when the camera fails with %s", async (name, message) => {
     getUserMedia.mockRejectedValue(new DOMException("no", name));
     await show();
-    await click("Use camera");
+    await click("Take photos");
     await until(() => text().includes(message));
     expect(text()).toContain("Use the phone camera");
     expect(text()).toContain("Choose from library");
@@ -170,7 +176,7 @@ describe("camera", () => {
   it("says so where there is no camera access at all", async () => {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     await show();
-    await click("Use camera");
+    await click("Take photos");
     await until(() => text().includes("not available in this browser"));
   });
 });
@@ -182,8 +188,10 @@ describe("import", () => {
     await until(() => button("Add 2 items"));
     expect(text()).toContain("2 items from 4 photos");
     expect(text()).toContain("broken.heic: This browser cannot open HEIC photos.");
-    await click("Split");
+    await click("Item 1: front and back");
+    await click("Split into two items");
     await until(() => button("Add 3 items"));
+    await click("Item 1: front only");
     await click("Merge with next");
     await click("Add 2 items");
     await until(() => added().length === 2);
@@ -196,7 +204,7 @@ describe("import", () => {
     await store.sync();
     await show();
     expect(text()).toContain("Your wardrobe is full");
-    expect(button("Use camera")!.disabled).toBe(true);
+    expect(button("Take photos")!.disabled).toBe(true);
   });
 
   it("keeps uploads while offline and shows what was refused", async () => {
@@ -233,7 +241,7 @@ describe("import", () => {
 describe("check these", () => {
   it("shows what was found and confirms it with one tap", async () => {
     await show();
-    await click(/Check them one by one/);
+    await click(/^Needs a look/);
     await until(() => button("Looks right"));
     const type = document.querySelector<HTMLSelectElement>("select")!;
     expect(type.value).toBe(store.getState().garments.find((g) => g.status === "review")!.sub);
@@ -243,7 +251,7 @@ describe("check these", () => {
 
   it("does not delete from the server while Undo is still on screen", async () => {
     await show();
-    await click("Check them one by one");
+    await click(/^Needs a look/);
     await click("Delete");
     // The screen's own copy: the modules are fresh in every test.
     const { dismiss, toasts } = await import("../../src/ui/toast");
@@ -267,7 +275,7 @@ describe("check these", () => {
     holder.store = { ...store, bakeWith, guessPoints: async () => ({ front: { collarCentre: { x: 0.5, y: 0.1 } } }) };
     const id = store.getState().garments.find((g) => g.status === "review")!.id;
     await show();
-    await click(/Check them one by one/);
+    await click(/^Needs a look/);
     await until(() => document.querySelector("[data-point]"));
     const point = document.querySelector("[data-point]")!;
     await act(async () => void point.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", shiftKey: true, bubbles: true })));
@@ -283,7 +291,7 @@ describe("check these", () => {
     await act(() => store.updateGarment(failed.id, { favourite: true }));
     const before = store.getState().garments.length;
     await show();
-    await click(/Did not work/);
+    await openFailed();
     w.goOffline();
     await click("Retake photos");
     await click("Take front photo");
@@ -304,7 +312,7 @@ describe("check these", () => {
   it("changes nothing when a retake is closed half way", async () => {
     const before = store.getState().garments.length;
     await show();
-    await click(/Did not work/);
+    await openFailed();
     await click("Retake photos");
     await click("Take front photo");
     await until(() => button("Take back photo"));
@@ -317,7 +325,7 @@ describe("check these", () => {
   it("saves a corrected type and says when this build cannot finish the item", async () => {
     await show();
     const garment = store.getState().garments.find((g) => g.status === "review")!;
-    await click(/Check them one by one/);
+    await click(/^Needs a look/);
     await until(() => button("Looks right"));
     const type = document.querySelector<HTMLSelectElement>("select")!;
     await act(async () => {
@@ -327,7 +335,7 @@ describe("check these", () => {
     await click("Looks right");
     await until(() => text().includes("cannot be done on this device yet"));
     expect(text()).toContain("Your changes are saved.");
-    expect(text()).toContain("This piece waits under Check these until it can.");
+    expect(text()).toContain("This piece waits under Needs a look until it can.");
     expect((await w.onServer(garment.id))).toMatchObject({ sub: "chinos", slot: "bottom" });
   });
 });

@@ -296,6 +296,7 @@ export default function Camera({ drafts, title = "Add clothes", full, onClose, o
           <li key={h.id}>
             <button type="button" className="cam__shot" aria-label={`Item ${camera.held.length - i}: retake or remove`} onClick={() => setOpen(h.id)}>
               <Thumb src={h.front.thumb} alt="" />
+              {h.back && <Thumb src={h.back.thumb} alt="" />}
             </button>
           </li>
         ))}
@@ -341,6 +342,7 @@ function HeldPanel({ item, onClose, onRetake, onRemove }: { item: Held; onClose(
   const sides = (["front", "back", "side"] as const).filter((s) => s !== "side" || item.side);
   return (
     <div ref={ref} className="cam__panel" role="group" aria-label="Item on the tray" tabIndex={-1}>
+      <span className="cam__grip" aria-hidden="true" />
       <ul className="cam__sides">
         {sides.map((s) => (
           <li key={s}>

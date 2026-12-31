@@ -51,6 +51,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The desktop window (desktop/). Its Rust cannot be built without a runner that has Rust.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, check: test }
+          - { os: windows-2025, check: check --all-targets }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: resolve from the pinned lock
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cp Cargo.lock "${RUNNER_TEMP}/Cargo.lock.committed"
+          cargo metadata --format-version 1 >/dev/null
+          python -I ../../scripts/check-cargo-lock.py "${RUNNER_TEMP}/Cargo.lock.committed" Cargo.lock
+      - name: compile and test
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          read -ra check <<<"$CHECK"
+          cargo "${check[@]}" --locked
+
   api:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

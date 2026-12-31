@@ -45,14 +45,20 @@ export const outfit = (page: Page) => pieces(page).evaluateAll((all) => all.map(
 
 export async function openToday(page: Page): Promise<void> {
   await page.goto("/");
-  await expect(pieces(page).first()).toBeVisible();
+  // The pieces are in the sheet, which a phone held upright keeps closed at first.
+  await expect(pieces(page).first()).toBeAttached();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeVisible();
 }
 
-/** The tab bar on a phone, the rail on a desktop: whichever is showing. */
+/** On a phone held upright, the rest of the sheet is one tap away. Elsewhere it is all there already. */
+export async function openDetails(page: Page): Promise<void> {
+  const handle = page.getByRole("button", { name: "Details", expanded: false });
+  if (await handle.isVisible()) await handle.click();
+}
+
+/** The bar on a phone, the rail on a desktop: whichever is showing. */
 export async function goTo(page: Page, name: "Today" | "Wardrobe" | "Add" | "Account"): Promise<void> {
-  const tab = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).filter({ visible: true });
-  if (name === "Account" && !(await tab.count())) await page.getByRole("button", { name: "Account", exact: true }).click();
-  else await tab.click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true }).filter({ visible: true }).click();
 }
 
 /** Two plain photos of something the size of a garment, drawn by the page itself. */

@@ -181,6 +181,8 @@ it by its id), the bucket name suffix or a signing key parameter. The table, poo
 | `index.html`, `sw.js`, `manifest.webmanifest` | `no-cache` |
 | `config.json` | `no-store` |
 | other files | one hour |
+| `downloads/*.dmg`, `*.exe` | five minutes (section 9) |
+| `downloads/manifest.json`, `latest.json` | `no-store` |
 | `/img/*` | `private`, one year, immutable (set by CloudFront) |
 
 ## 5. The image signing key
@@ -231,3 +233,35 @@ bash scripts/check-iam-policies.sh
 shellcheck scripts/*.sh && for t in scripts/test-*.sh; do bash "$t"; done
 actionlint
 ```
+
+## 9. Desktop apps
+
+The `desktop` workflow runs when `desktop/` changes on `main`, or by hand from `main`. It needs the settings of
+section 2 and a finished first deploy; without them it ends green with a notice. **After the first deploy, run it once
+by hand.**
+
+1. **plan**: reads `app_url`, `web_bucket` and `distribution_id` from the Terraform state. Changes nothing.
+2. **build** (macOS and Windows runners, no AWS credentials): resolves crates from the committed `Cargo.lock` (nothing
+   new allowed), runs the tests (on the Mac), builds `Wardrobe.dmg` (universal) and `Wardrobe-Setup.exe`.
+3. **publish** (only when both built): `scripts/publish-desktop.sh` uploads them under `downloads/`, writes
+   `downloads/manifest.json` from what is in the bucket and refreshes `/downloads/*`. It uses the deploy role as it is.
+
+The version is `1.<run number of this workflow>.0`. Do not rename the workflow file: the number would start again.
+
+The installers carry no Apple or Microsoft certificate. On a Mac: System Settings, Privacy & Security, Open Anyway.
+On Windows: More info, Run anyway.
+
+### Self-update (optional, off until you set it up)
+
+Make a key pair once, on your own machine, in `desktop/` (`npm ci`, then `npx tauri signer generate -w
+~/.wardrobe-update.key`). Keep the private key and its password somewhere safe: without them installed apps can never be
+updated again.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | the private key file's contents |
+| Secret (if the key has one) | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password |
+| Variable | `TAURI_UPDATER_PUBKEY` | the public key file's contents |
+
+With both the secret and the variable set, the next run builds apps that update themselves. Apps installed before that
+do not: install them again once. With either one missing, installers are built without self-update.

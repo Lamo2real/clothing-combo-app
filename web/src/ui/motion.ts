@@ -1,21 +1,18 @@
+import { reducedMotion } from "./reduced";
+
 // A small spring for transform and opacity only. Calling it again while it moves changes the target and keeps the
 // speed, so nothing has to finish before the next thing starts.
 
 export interface Spring { stiffness: number; damping: number; mass?: number }
-export const springs = {
-  ui: { stiffness: 320, damping: 32 },
-  soft: { stiffness: 170, damping: 24 },
-  pop: { stiffness: 420, damping: 26 },
-  press: { stiffness: 900, damping: 55 },
-} satisfies Record<string, Spring>;
+export const springs = { ui: { stiffness: 320, damping: 32 } } satisfies Record<string, Spring>;
 
-/** x, y in pixels; xp, yp in percent of the element. */
-export interface Values { x?: number; y?: number; xp?: number; yp?: number; scale?: number; opacity?: number }
+/** x, y in pixels; yp in percent of the element's height. */
+export interface Values { x?: number; y?: number; yp?: number; scale?: number; opacity?: number }
 type Prop = keyof Values;
 
-const IDENTITY: Record<Prop, number> = { x: 0, y: 0, xp: 0, yp: 0, scale: 1, opacity: 1 };
+const IDENTITY: Record<Prop, number> = { x: 0, y: 0, yp: 0, scale: 1, opacity: 1 };
 /** Close enough to stop: pixels and percent are coarser than scale and opacity. */
-const PRECISION: Record<Prop, number> = { x: 0.1, y: 0.1, xp: 0.05, yp: 0.05, scale: 0.0005, opacity: 0.005 };
+const PRECISION: Record<Prop, number> = { x: 0.1, y: 0.1, yp: 0.05, scale: 0.0005, opacity: 0.005 };
 
 interface Body {
   value: Required<Values>;
@@ -30,20 +27,20 @@ const moving = new Set<HTMLElement>();
 let frame = 0;
 let last = 0;
 
-export const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export { reducedMotion };
 
 function body(el: HTMLElement): Body {
   let b = bodies.get(el);
   if (!b) {
-    b = { value: { ...IDENTITY }, velocity: { x: 0, y: 0, xp: 0, yp: 0, scale: 0, opacity: 0 }, target: {}, spring: springs.ui };
+    b = { value: { ...IDENTITY }, velocity: { x: 0, y: 0, yp: 0, scale: 0, opacity: 0 }, target: {}, spring: springs.ui };
     bodies.set(el, b);
   }
   return b;
 }
 
 function paint(el: HTMLElement, { value: v, target }: Body): void {
-  const still = v.x === 0 && v.y === 0 && v.xp === 0 && v.yp === 0 && v.scale === 1;
-  el.style.transform = still ? "" : `translate3d(calc(${v.xp}% + ${v.x}px), calc(${v.yp}% + ${v.y}px), 0) scale(${v.scale})`;
+  const still = v.x === 0 && v.y === 0 && v.yp === 0 && v.scale === 1;
+  el.style.transform = still ? "" : `translate3d(${v.x}px, calc(${v.yp}% + ${v.y}px), 0) scale(${v.scale})`;
   if ("opacity" in target) el.style.opacity = v.opacity === 1 ? "" : String(Math.max(0, Math.min(1, v.opacity)));
 }
 
@@ -109,28 +106,4 @@ export function spring(el: HTMLElement, to: Values, options: { spring?: Spring; 
     moving.add(el);
     frame ||= requestAnimationFrame(step);
   });
-}
-
-/** Every [data-press] control dips when held and springs back on release, by pointer or keyboard. */
-export function installPress(root: Document = document): () => void {
-  let held: HTMLElement | null = null;
-  const release = () => {
-    if (held) void spring(held, { scale: 1 });
-    held = null;
-  };
-  const press = (target: EventTarget | null) => {
-    const el = target instanceof Element ? target.closest<HTMLElement>("[data-press]") : null;
-    if (!el || el.matches(":disabled, [aria-disabled='true']")) return;
-    release();
-    held = el;
-    void spring(el, { scale: 0.97 }, { spring: springs.press });
-  };
-  const down = (e: PointerEvent) => e.button === 0 && press(e.target);
-  const key = (e: KeyboardEvent) => !e.repeat && (e.key === "Enter" || e.key === " ") && press(e.target);
-  const events: [string, EventListener][] = [
-    ["pointerdown", down as EventListener], ["pointerup", release], ["pointercancel", release], ["dragstart", release],
-    ["keydown", key as EventListener], ["keyup", release],
-  ];
-  for (const [name, fn] of events) root.addEventListener(name, fn, { passive: true });
-  return () => events.forEach(([name, fn]) => root.removeEventListener(name, fn));
 }

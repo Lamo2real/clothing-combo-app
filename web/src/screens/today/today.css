@@ -1,170 +1,209 @@
-/* Today is full-bleed: the sky runs to the edges and the sheet lies over its lower part. */
-.today { position: relative; height: calc(100svh - var(--tabbar)); min-height: 520px; overflow: hidden; }
+/* docs/design.md "Screens", Today. The figure fills everything above the controls, from the very top. */
+.today {
+  position: relative; display: flex; flex-direction: column; height: calc(100svh - var(--tabbar)); min-height: 360px;
+  overflow: hidden; isolation: isolate;
+}
+/* Meta text stands on the backdrop, which is a little darker than the page in Light. */
+:root[data-theme="linen"] .today { --muted: #55555b; }
+.backdrop, .backdrop__tone { position: absolute; inset: 0; pointer-events: none; }
+.backdrop { z-index: -1; }
+.backdrop__tone { background: radial-gradient(ellipse 52% 42% at 50% 46%, var(--patch), transparent), var(--base); }
+.backdrop__tone--new { animation: backdrop-in var(--dur-slow) var(--ease-out); }
+@keyframes backdrop-in { from { opacity: 0; } }
 
-/* The sky ends a little under the sheet's edge, so the horizon stays in view above it. */
-.stage {
-  position: absolute; inset: 0; color: var(--text); isolation: isolate;
-  background: var(--sky) top / 100% calc(100% - var(--inset, 0px) + 56px) no-repeat var(--bg);
-}
-/* A low glow behind the figure, so navy and brown do not sink into the sky. */
-.stage::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 44% 34% at 50% 38%, rgb(255 214 176 / 0.34), transparent 72%);
-}
+.stage { position: relative; flex: 1 1 0; min-height: 40%; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stage__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; opacity: 0; pointer-events: none; }
 .stage--live .stage__canvas { opacity: 1; pointer-events: auto; }
 .stage--live .flat { opacity: 0; visibility: hidden; }
-.stage__controls {
-  position: absolute; z-index: 2; right: var(--space-3); bottom: calc(var(--inset, 0px) + var(--space-3));
-  display: flex; flex-direction: column; gap: var(--space-1); pointer-events: none;
+.today__top { position: absolute; z-index: 2; top: calc(var(--space-1) + env(safe-area-inset-top)); left: var(--space-4); }
+.conditions {
+  display: flex; align-items: center; gap: 6px; min-height: var(--target); padding: 0; border: 0; background: none;
+  color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem;
 }
-/* Beside the figure, never over it; the gaps between them still drag the mannequin. */
-.stage__controls .icon-btn { pointer-events: auto; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
-.stage__controls .stage__turn[aria-pressed="true"] { border-color: var(--control); background: var(--raised); }
+.conditions > .visually-hidden + .conditions__dot { display: none; }
+/* On the narrowest phones a wide system font would reach the figure: the icon and the temperature stay, the word is still
+   there for a screen reader and in the sheet. */
+@media (max-width: 340px) {
+  .conditions { min-width: var(--target); }
+  .conditions__dot { display: none; }
+  .conditions__occasion { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.stage__controls {
+  position: absolute; z-index: 2; top: calc(var(--space-1) + env(safe-area-inset-top)); right: var(--space-4);
+  display: flex; flex-direction: column; pointer-events: none;
+}
+/* The same 56 px column as the heart and Next below it. */
+.stage__controls .icon-btn { width: 56px; }
+.stage__controls .icon-btn { pointer-events: auto; color: var(--muted); }
+.stage__controls .icon-btn[aria-pressed="true"] { color: var(--text); background: rgb(127 127 127 / 0.2); }
+/* Out of sight: a drag turns the figure. They show to the keyboard and are there for a screen reader. */
+.stage__by:not(:focus-visible) { opacity: 0; pointer-events: none !important; }
+.stage__pop {
+  position: absolute; z-index: 3; top: 40%; left: 50%; margin: -48px 0 0 -48px; color: var(--like); pointer-events: none;
+  animation: pop 800ms var(--ease-out) forwards;
+}
+.stage__pop .icon { color: var(--like); }
+@keyframes pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 1; transform: scale(1.1); }
+  35%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+@keyframes pop-still { 0%, 100% { opacity: 0; } 20%, 70% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage__pop { animation-name: pop-still; }
+}
+.stage__note { position: absolute; z-index: 1; left: var(--space-4); right: var(--space-4); bottom: var(--space-1); text-align: center; }
 
 .flat {
-  position: absolute; left: 50%; top: 68px; bottom: calc(var(--inset, 0px) + var(--space-3)); translate: -50% 0;
-  width: min(100% - 2 * (var(--target) + var(--space-4)), 460px); display: grid; grid-template-rows: minmax(0, 10fr) minmax(0, 10fr) minmax(0, 4fr); gap: var(--space-2);
+  position: absolute; left: 50%; top: calc(56px + env(safe-area-inset-top)); bottom: var(--space-2); translate: -50% 0;
+  width: min(100% - 2 * var(--space-5), 420px); display: grid; grid-auto-rows: minmax(0, 1fr); align-content: center; gap: var(--space-2);
 }
-.flat__torso, .flat__legs, .flat__feet { display: flex; justify-content: center; align-items: stretch; min-height: 0; }
-.flat__piece { display: block; min-width: 0; min-height: 0; }
-.flat__piece img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px rgb(10 8 16 / 0.28)); }
-.flat__torso .flat__piece { flex: 0 1 46%; }
-.flat__torso .flat__piece + .flat__piece { margin-left: -14%; }
-.flat__legs > .flat__piece { flex: 0 1 46%; }
-.flat__side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); }
-.flat__side .flat__piece { height: 38%; }
-.flat__feet .flat__piece { flex: 0 1 40%; }
-.flat__feet img { transform: scale(1.5); }
-.flat__plain { display: block; width: 60%; height: 100%; margin: 0 auto; border-radius: var(--radius-card); }
+.flat__piece { display: flex; justify-content: center; align-self: center; justify-self: center; min-width: 0; min-height: 0; aspect-ratio: 3 / 4; height: 100%; max-width: 100%; background: var(--surface); }
+.flat__piece img { width: 100%; height: 100%; min-width: 0; object-fit: contain; }
+.flat__plain { display: block; width: 60%; height: 60%; margin: auto; border-radius: var(--radius-card); }
 .flat__note {
-  position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: max-content; max-width: 100%; padding: 2px var(--space-3);
-  border-radius: var(--radius-pill); background: var(--surface); font-size: 13px; line-height: 18px; color: var(--muted);
-}
-.today-form {
-  position: absolute; top: 72px; left: 50%; translate: -50% 0; height: calc(100% - var(--inset, 0px) - 84px);
-  max-width: 70%; color: var(--text); opacity: 0.45;
-}
-.today-form path { vector-effect: non-scaling-stroke; }
-
-.today__top { position: absolute; z-index: 3; top: calc(var(--space-2) + env(safe-area-inset-top)); left: var(--space-2); }
-/* A small tile in the corner: the head is in the middle of this height, so a wide pill would touch it. */
-.conditions {
-  display: grid; grid-template-columns: auto auto; place-content: center; align-items: center; column-gap: 4px;
-  min-width: 64px; min-height: 52px; padding: 4px var(--space-2);
-  border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: 13px; line-height: 18px;
-}
-.conditions .icon { justify-self: end; }
-.conditions .icon:has(+ .visually-hidden) { grid-column: 1 / -1; justify-self: center; }
-.conditions__dot { display: none; }
-.conditions > span:last-child { grid-column: 1 / -1; justify-self: center; }
-
-.today__panel {
-  position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-3); background: var(--surface); box-shadow: var(--shadow);
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; touch-action: pan-y;
-}
-.today__content { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.today__head { display: flex; align-items: flex-end; gap: var(--space-2); }
-.today__name { flex: 1; min-width: 0; }
-.today__name h1 { font-size: 24px; line-height: 28px; text-wrap: balance; overflow-wrap: anywhere; min-height: 28px; }
-.today__marks { display: flex; flex: none; margin-right: calc(-1 * var(--space-2)); }
-.today__marks [aria-pressed="true"] { color: var(--coral); }
-.pieces {
-  display: flex; gap: var(--space-2); overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4);
-  list-style: none; scrollbar-width: none; touch-action: pan-x pan-y;
-}
-.pieces li { flex: none; }
-.pieces__chip { display: block; width: 84px; padding: 0; border: 0; border-radius: var(--radius-chip); background: none; text-align: left; }
-.pieces__chip .thumb { width: 68px; border-radius: var(--radius-chip); }
-.pieces__text { display: block; }
-.pieces__name {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px;
-  font-size: 12px; line-height: 15px; color: var(--muted);
-}
-.pieces__slot { display: none; }
-.today__why { min-height: 22px; }
-.today__panel .actions .btn--outlined { min-height: var(--cta); border-radius: var(--radius-pill); }
-
-.today__empty { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) 0; }
-.today__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-
-.laundry, .around {
-  display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-radius: var(--radius-card);
-  background: var(--raised); font-size: 15px; line-height: 22px;
-}
-.laundry p, .around p { flex: 1; min-width: 0; padding: var(--space-1) 0; }
-
-.today-sheet { display: flex; flex-direction: column; gap: var(--space-4); }
-.today-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
-.today-piece { display: flex; flex-direction: column; gap: var(--space-3); }
-.today-piece .thumb { width: min(100%, 240px); margin: 0 auto; }
-
-/* Short phones: the sheet keeps the name, the pictures and the three controls. */
-@media (max-width: 899px) and (max-height: 700px) {
-  .today__panel { gap: var(--space-2); padding-top: var(--space-2); }
-  .today__why, .today__date, .pieces__name { display: none; }
-  .today__name { align-self: center; }
-  .today__name h1 { font-size: 20px; line-height: 24px; }
-  .pieces__chip, .pieces__chip .thumb { width: 48px; }
-}
-
-@media (min-width: 900px) {
-  .today { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(360px, 40%, 480px); height: 100svh; }
-  .stage { position: relative; }
-  .flat { top: 80px; bottom: var(--space-5); width: min(100% - 2 * (var(--target) + var(--space-6)), 560px); }
-  .today-form { height: calc(100% - 112px); }
-  .stage__controls { right: var(--space-5); bottom: var(--space-5); }
-  .today__top { top: var(--space-5); left: var(--space-5); }
-  .today__panel {
-    position: static; grid-column: 2; min-height: 0; gap: var(--space-4); padding: var(--space-5) var(--space-6);
-    border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; overflow-y: auto;
-  }
-  /* Read from the top, level with the chip over the stage; the actions stay at the foot. */
-  .today__content { flex: 1 0 auto; gap: var(--space-5); }
-  .today__panel .actions { padding-top: var(--space-5); border-top: 1px solid var(--line); }
-  .today__head { flex-direction: column; align-items: flex-start; }
-  .today__name { flex: none; }
-  .today__name h1 { font-size: 40px; line-height: 44px; }
-  .today__marks { margin: 0 0 0 calc(-1 * var(--space-2)); }
-  .pieces { flex-direction: column; gap: var(--space-1); margin: 0; padding: 2px; overflow: visible; }
-  .pieces__chip { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target); }
-  .pieces__chip .thumb { width: 44px; flex: none; }
-  .pieces__name { margin: 0; font-size: 15px; line-height: 20px; color: var(--text); }
-  .pieces__slot { display: block; }
-  @media (hover: hover) { .pieces__chip:hover { background: var(--raised); } }
-}
-/* A phone held sideways is too low for a sheet over the figure: they stand side by side, the pictures in a row. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .today {
-    display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(240px, 1fr) minmax(0, 420px);
-    height: calc(100svh - var(--tabbar)); min-height: 0;
-  }
-  .stage { position: relative; }
-  .today__panel {
-    position: static; grid-column: 2; min-height: 0; gap: var(--space-2); padding: var(--space-2) var(--space-4);
-    border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; overflow-y: auto;
-  }
-  .today__content { flex: 1 0 auto; gap: var(--space-2); }
-  .today__panel .actions { padding-top: 0; border-top: 0; }
-  .today__why, .today__date, .pieces__name, .pieces__slot { display: none; }
-  .today__head { flex-direction: row; align-items: center; }
-  .today__name { flex: 1; }
-  .today__name h1 { font-size: 20px; line-height: 24px; }
-  .today__marks { margin: 0; }
-  .pieces { flex-direction: row; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4); overflow-x: auto; }
-  .pieces__chip { display: block; width: 48px; min-height: 0; }
-  .pieces__chip .thumb { width: 48px; }
-}
-/* The account button floats in the panel's corner while there is no rail. */
-@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
-  .today__head, .today__empty, .around, .laundry { margin-right: 44px; }
-}
-/* At the bottom a message would lie over Back, Wear today and Next. */
-@media (max-width: 899px) {
-  body:has(.today) .toaster { top: calc(var(--space-3) + var(--target) + var(--space-3) + env(safe-area-inset-top)); bottom: auto; }
+  position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: max-content; max-width: 100%;
+  font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); text-align: center;
 }
 @media (prefers-reduced-motion: no-preference) {
   .stage__canvas, .flat { transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
 }
-.stage__note { position: absolute; top: calc(var(--target) + var(--space-5)); z-index: 1; left: var(--space-4); right: var(--space-4); text-align: center; }
+
+/* Under the figure: the notices, the name with the heart, and the transport. */
+.today__panel { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 60%; padding: 0 var(--space-4) var(--space-2); touch-action: none; }
+.today__bar { display: flex; flex: none; flex-direction: column; }
+.today__notice { display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: var(--target); font-size: 0.8125rem; line-height: 1.125rem; }
+.today__notice > button:not(.icon-btn) { min-height: var(--target); padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
+.today__notice > p { min-width: 0; }
+.today__notice .icon-btn { color: var(--muted); }
+p.today__notice { color: var(--muted); }
+.today__line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; max-width: 420px; min-height: 52px; margin: 0 auto; }
+.today__name { display: flex; align-items: center; min-width: 0; }
+.today__name h1 { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; }
+.today__handle { color: var(--muted); }
+.today__line > .icon-btn { width: 56px; }
+.today .actions { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--space-2); max-width: 420px; width: 100%; margin: 0 auto; touch-action: none; }
+.today .actions > .icon-btn { width: 56px; height: 56px; }
+.today .actions .wear { flex: 0 1 220px; }
+
+/* No outfit: the title and the way forward stand in the middle, with nothing above but the weather. */
+.today--empty .stage { flex: none; height: 56px; min-height: 0; }
+.today--empty .today__panel { flex: 1; justify-content: center; max-height: none; }
+.today__empty { min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.today__empty .empty { padding: var(--space-4) 0; }
+.today__choices { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+
+/* The sheet. */
+.today__details {
+  display: flex; flex-direction: column; min-height: 0; background: var(--raised); outline: none;
+}
+.today__sheethead {
+  position: relative; display: grid; grid-template-columns: var(--target) minmax(0, 1fr) var(--target); flex: none; align-items: center;
+  gap: var(--space-2); padding: var(--space-4) var(--space-2) var(--space-1); touch-action: none; user-select: none;
+}
+.today__sheethead h2 { grid-column: 2; text-align: center; overflow-wrap: anywhere; }
+.today__sheethead .icon-btn { grid-column: 3; }
+.today__grip { position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--control); }
+.today__content { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-4) var(--space-4); }
+.today__date, .today__why { text-align: center; }
+.pieces {
+  display: flex; flex: none; gap: var(--space-2); overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4);
+  list-style: none; scrollbar-width: none; touch-action: pan-x pan-y;
+}
+.pieces li { flex: none; }
+.pieces__chip { display: block; width: 88px; padding: 0; border: 0; background: none; text-align: left; }
+.pieces__chip .thumb { width: 88px; }
+.pieces__text { display: block; }
+.pieces__name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px;
+  font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted);
+}
+.pieces__slot { display: none; }
+.today__scrim { position: absolute; z-index: 4; inset: 0; background: var(--scrim); }
+.today-sheet { display: flex; flex-direction: column; gap: var(--space-4); }
+.today-sheet .chips { flex-shrink: 0; }
+.today-sheet__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); padding: var(--space-1) 0; }
+.today-sheet__grid .chip { min-width: 0; padding: var(--space-1); }
+.today-piece { display: flex; flex-direction: column; gap: var(--space-3); }
+.today-piece .thumb { margin: 0 calc(-1 * var(--space-4)); aspect-ratio: auto; height: min(80vw, 42dvh); }
+
+/* A phone or tablet held upright: the details rise over the figure from the bottom. */
+@media (max-width: 899.98px) and (orientation: portrait), (max-width: 899.98px) and (min-height: 500.02px) {
+  .today__details {
+    position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; max-height: calc(100% - var(--space-7));
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--shadow); visibility: hidden; transform: translateY(100%);
+  }
+  .today--more .today__details { visibility: visible; transform: none; }
+  :root:not([data-theme="linen"]) .today__details { --fill: #303034; }
+  @media (prefers-reduced-motion: no-preference) {
+    .today__details { transition: transform var(--dur-base) var(--ease-out), visibility 0s var(--dur-base); }
+    .today--more .today__details { transition: transform 280ms var(--ease-out); }
+    .today__scrim { animation: backdrop-in 280ms var(--ease-out); }
+  }
+}
+@media (max-width: 899.98px) and (orientation: portrait), (max-width: 899.98px) and (min-height: 500.02px) {
+  @media (prefers-reduced-motion: reduce) {
+    .today--more .today__details { animation: backdrop-in var(--dur-base) var(--ease-out); }
+  }
+}
+
+/* Messages lie over the name line: clear of the head, and of Back, Wear today and Next. With the sheet open, or
+   with no outfit (the ways forward are there), they move to the top. */
+@media (max-width: 899.98px) {
+  html:not(.no-scroll) body:has(.today:not(.today--more, .today--empty)) .toaster { bottom: calc(var(--tabbar) + 72px); }
+  html body:has(.today--more, .today--empty) .toaster { top: calc(var(--space-2) + env(safe-area-inset-top)); bottom: auto; }
+}
+
+/* Room enough: everything stands beside the figure, and there is no sheet to open. */
+@media (min-width: 900px), (orientation: landscape) and (max-height: 500px) {
+  .today { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(340px, 34%, 440px); }
+  .backdrop { grid-area: 1 / 1; }
+  .stage { grid-area: 1 / 1; min-height: 0; }
+  .today__panel {
+    grid-area: 1 / 2; max-height: none; padding: var(--space-5) var(--space-5) var(--space-4); gap: var(--space-3);
+    border-left: 1px solid var(--line); background: var(--bg); touch-action: pan-y;
+  }
+  .today__handle, .today__sheethead, .today__date { display: none; }
+  .today__name h1 { cursor: auto; }
+  .today__notice { justify-content: space-between; }
+  /* The list scrolls by itself, so the transport stays at the foot. */
+  .today__details { flex: 1 1 0; background: none; }
+  .today__content { flex: 1 1 0; padding: 0; }
+  .pieces { flex-direction: column; gap: var(--space-1); margin: 0; padding: 2px; overflow: visible; }
+  .pieces__chip { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target); }
+  .pieces__chip .thumb { width: 48px; flex: none; }
+  .pieces__name { margin: 0; font-size: 1rem; line-height: 1.375rem; color: var(--text); }
+  .pieces__slot { display: block; }
+  /* The message has the whole width; the weather stays in its corner. */
+  .today--empty .stage { height: auto; }
+  .today--empty .today__panel { grid-area: 1 / 1; z-index: 1; align-self: center; justify-self: center; width: min(100%, 440px); border: 0; background: none; }
+  .today--empty { grid-template-columns: minmax(0, 1fr); }
+  @media (hover: hover) { .pieces__chip:hover { background: var(--surface); } }
+}
+@media (min-width: 900px) and (min-height: 501px) {
+  .today { height: 100svh; }
+  .today__top { top: var(--space-5); left: var(--space-5); }
+  .stage__controls { top: var(--space-5); right: var(--space-4); }
+  .flat { top: 80px; bottom: var(--space-5); width: min(100% - 2 * var(--space-8), 520px); }
+  .today__panel .getapp { flex: none; align-items: center; }
+  .today__panel .getapp .btn { min-height: var(--target); }
+}
+/* A phone held sideways is low: the pictures stand in a row without names, and the two marks side by side. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .today { min-height: 0; grid-template-columns: minmax(240px, 1fr) minmax(0, 400px); }
+  .today__panel { padding: var(--space-1) var(--space-4); gap: 0; }
+  .today__line { min-height: var(--target); }
+  .today__name h1 { font-size: 1.0625rem; line-height: 1.375rem; }
+  .today__content { gap: var(--space-1); }
+  .today__why, .pieces__text { display: none; }
+  .pieces { flex-direction: row; gap: var(--space-2); overflow-x: auto; }
+  .pieces__chip { display: block; width: 44px; }
+  .pieces__chip .thumb { width: 44px; }
+  .today__marks .rows { flex-direction: row; gap: var(--space-4); }
+  .today__marks .row { min-height: var(--target); padding: 0; }
+  .today .actions > .icon-btn { width: 48px; height: 48px; }
+}
+@media (max-width: 899.98px) and (orientation: landscape) and (max-height: 500px) {
+  html body:has(.today) .toaster { top: calc(var(--space-2) + env(safe-area-inset-top)); bottom: auto; }
+}

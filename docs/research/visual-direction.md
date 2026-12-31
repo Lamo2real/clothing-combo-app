@@ -1,5 +1,8 @@
 # Visual direction: "Last Light Tailoring"
 
+> **Interface parts replaced.** On 2026-12-31 the owner asked for an app like those of large social and music companies.
+> [`docs/design.md`](../design.md) now decides colour, type, shapes, layout, motion and words, and wins over this file.
+
 Research date: 31 December 2026. An original direction for a menswear wardrobe web app whose home screen is today's outfit on a rotatable 3D mannequin.
 
 **What we borrow:** mood, light, colour relationships and composition. **What we never borrow:** logos, fonts, artwork, characters, names, maps, UI assets or monograms (see section 6).

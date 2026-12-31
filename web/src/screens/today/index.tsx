@@ -1,18 +1,24 @@
-// Today: the outfit, on the mannequin and by name, with Back, Wear today and Next under the thumb.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+// Today: the outfit is the song that is playing. The figure, one line with its name, and Back, Wear today, Next.
+// Everything else is in the sheet, which stands beside the figure where there is room.
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { navigate, useRoute } from "../../app/nav";
 import { store, useStore } from "../../data/store";
 import { localDay, prefs } from "../../data/util";
 import type { Garment, Outfit, OutfitContext } from "../../shared/types";
-import { Button, Icon, IconButton, Skeleton, Thumb, WearButton, haptic, jump, spring, toast } from "../../ui";
+import { Button, Empty, Icon, IconButton, Row, Rows, Skeleton, Thumb, WearButton, haptic, jump, spring, toast, usePressed, useTheme } from "../../ui";
+import { Backdrop } from "./Backdrop";
+import { mainHex, toneOf } from "./tone";
 import { Conditions, MILD } from "./Conditions";
 import { createDeck, type DeckState } from "./deck";
 import { startEngine } from "./engine";
-import { Laundry } from "./Laundry";
+import { LaundrySheet, useLaundry } from "./Laundry";
 import { PieceSheet } from "./PieceSheet";
 import { Stage, type Area } from "./Stage";
-import { dateLine, nameAndWhy, ORDER, SLOT_NAMES } from "./words";
+import { attempt, dateLine, factOf, ORDER, outfitName, SLOT_NAMES } from "./words";
 import "./today.css";
+
+// Quiet, and not part of what Today needs: if its code cannot be fetched there is simply no offer.
+const GetAppOffer = lazy(() => import("../../ui/GetApp").then((m) => ({ default: m.GetAppOffer }), () => ({ default: () => null })));
 
 // Outlives the screen, so coming back from another tab shows the same outfit.
 const deck = createDeck(startEngine);
@@ -81,16 +87,26 @@ function useOutfits(day: string, retry: number): DeckState {
 }
 
 const SWIPE = 56;
+const LIFT = 32;
 
-/** A sideways swipe on the sheet: its content follows the finger. */
-function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) => void) {
+/** A sideways swipe turns to another outfit, the name following the finger; up or down opens or closes the sheet. */
+function useSwipe(follows: { current: HTMLElement | null }, turn: (by: 1 | -1) => void, lift: (up: boolean) => void) {
   const from = useRef<{ x: number; y: number; dx: number; sideways: boolean } | null>(null);
   const swiped = useRef(false);
-  const end = () => {
+  const end = (e: PointerEvent) => {
     const at = from.current;
     from.current = null;
-    if (!at?.sideways) return;
-    if (content.current) void spring(content.current, { x: 0 });
+    if (!at) return;
+    const dy = e.clientY - at.y;
+    // A cancelled pointer is the browser scrolling the sheet, not a lift.
+    if (!at.sideways) {
+      if (e.type === "pointerup" && Math.abs(dy) >= LIFT && Math.abs(dy) > Math.abs(e.clientX - at.x)) {
+        swiped.current = true;
+        lift(dy < 0);
+      }
+      return;
+    }
+    if (follows.current) void spring(follows.current, { x: 0 });
     if (Math.abs(at.dx) >= SWIPE) turn(at.dx < 0 ? 1 : -1);
   };
   return {
@@ -100,6 +116,9 @@ function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) =
       // The row of pieces scrolls sideways itself when it does not fit.
       const row = target.closest(".pieces");
       if (e.button !== 0 || target.closest("[role=dialog]") || (row && row.scrollWidth > row.clientWidth)) return;
+      // A sheet scrolled down is being scrolled back, not dragged away.
+      const body = target.closest(".today__content");
+      if (body && body.scrollTop > 0) return;
       from.current = { x: e.clientX, y: e.clientY, dx: 0, sideways: false };
     },
     onPointerMove(e: PointerEvent) {
@@ -108,13 +127,19 @@ function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) =
       at.dx = e.clientX - at.x;
       if (!at.sideways) {
         const dy = Math.abs(e.clientY - at.y);
-        if (dy > 12 && dy > Math.abs(at.dx)) return void (from.current = null);
+        if (dy > 12 && dy > Math.abs(at.dx)) {
+          // Back, Wear today and Next are only ever pressed: a finger that slides up off one opens nothing.
+          if ((e.target as Element).closest(".actions")) from.current = null;
+          // Held on to until it lifts, or it is lost as soon as it leaves the panel.
+          else e.currentTarget.setPointerCapture?.(e.pointerId);
+          return;
+        }
         if (Math.abs(at.dx) < 12) return;
         at.sideways = swiped.current = true;
         // Taken from whatever button the finger started on, so lifting it does not press that button.
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }
-      if (content.current) jump(content.current, { x: at.dx * 0.35 });
+      if (follows.current) jump(follows.current, { x: at.dx * 0.35 });
     },
     onPointerUp: end,
     onPointerCancel: end,
@@ -130,16 +155,34 @@ function useSwipe(content: { current: HTMLElement | null }, turn: (by: 1 | -1) =
 const areaOf = (g: Garment | null): Area =>
   !g || g.slot === "watch" ? "full" : g.slot === "shoes" || g.slot === "socks" ? "feet" : g.slot === "bottom" || g.slot === "belt" ? "legs" : "torso";
 
-function NotForMe({ onClick }: { onClick(): void }) {
+function useMedia(query: string): boolean {
+  const [list] = useState(() => (typeof matchMedia === "function" ? matchMedia(query) : null));
+  return useSyncExternalStore(
+    (changed) => {
+      list?.addEventListener("change", changed);
+      return () => list?.removeEventListener("change", changed);
+    },
+    () => !!list?.matches,
+  );
+}
+
+/** The same two queries as in today.css put the outfit's details beside the figure instead of in a sheet. */
+const BESIDE = "(min-width: 900px), (orientation: landscape) and (max-height: 500px)";
+/** A computer's window, not a phone turned on its side. */
+const COMPUTER = "(min-width: 900px) and (min-height: 501px)";
+
+/** The filled heart and the filled bookmark are their own answer: no ring or tick takes their place. */
+function Toggle({ on, label, icon, row, onClick }: { on: boolean; label: string; icon: "heart" | "bookmark"; row?: boolean; onClick(): unknown }) {
+  const { props } = usePressed({ onClick });
   return (
-    <button type="button" className="icon-btn" data-press="" aria-label="Not for me" title="Not for me" onClick={onClick}>
-      <svg className="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-        strokeLinecap="round" aria-hidden="true">
-        <path d="M19.5 12a7.5 7.5 0 1 1-15 0a7.5 7.5 0 0 1 15 0M6.7 6.7l10.600 10.600" />
-      </svg>
+    <button type="button" {...props} className={row ? "row" : "icon-btn"} aria-label={row ? undefined : label} title={row ? undefined : label} aria-pressed={on}>
+      <Icon name={icon} filled={on} />
+      {row && <span className="row__text">{label}</span>}
     </button>
   );
 }
+
+const MARK_FAILED = "That could not be saved on this device";
 
 export default function Today() {
   const day = useDay();
@@ -155,10 +198,17 @@ export default function Today() {
   const mustInclude = useRoute().state.mustInclude;
   const [picked, setPicked] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [glow, setGlow] = useState(0);
-  const [inset, setInset] = useState(0);
-  const panel = useRef<HTMLDivElement>(null);
+  // On a phone held upright the sheet starts closed: the outfit and its three buttons, nothing else.
+  const [more, setMore] = useState(false);
+  const [washing, setWashing] = useState(false);
+  const question = useLaundry(day);
+  const theme = useTheme();
+  const beside = useMedia(BESIDE);
+  const computer = useMedia(COMPUTER);
   const content = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLDivElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const details = useRef<HTMLDivElement>(null);
 
   const byId = useMemo(() => new Map(garments.map((g) => [g.id, g])), [garments]);
   const piecesOf = (o: Outfit | undefined) =>
@@ -174,7 +224,11 @@ export default function Today() {
   const liked = !!outfit && marks.liked.includes(outfit.key);
   const saved = !!outfit && marks.saved.some((o) => o.key === outfit.key);
   const atEnd = done && at >= outfits.length - 1;
-  const { name, why } = nameAndWhy(outfit?.reason ?? "");
+  const name = outfitName(pieces);
+  const why = factOf(outfit?.reason ?? "");
+  const tone = toneOf(mainHex(pieces), theme);
+  // Worked out ahead, so that Next and Back have nothing to wait for.
+  for (const next of neighbours) toneOf(mainHex(next), theme);
 
   const move = (by: 1 | -1) => {
     if (!outfit || (by === 1 ? atEnd : at === 0)) return;
@@ -189,6 +243,8 @@ export default function Today() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      // Escape closes the phone's sheet, wherever the focus is (Safari leaves it on the page after a tap).
+      if (e.key === "Escape" && !document.querySelector("[role=dialog]")) return setMore(false);
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       // Controls that use the arrows themselves, and anything under a sheet, are left alone.
       if ((e.target as Element).closest?.("input, select, textarea") || document.querySelector("[role=dialog]")) return;
@@ -198,52 +254,55 @@ export default function Today() {
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
   }, []);
-  const swipe = useSwipe(content, move);
+  const swipe = useSwipe(title, move, setMore);
 
   useLayoutEffect(() => {
-    if (content.current && step) {
-      void spring(content.current, { x: 0, opacity: 1 }, { from: { x: turn * 24, opacity: 0 } });
+    if (!step) return;
+    for (const el of [title.current, content.current]) {
+      if (el) void spring(el, { x: 0, opacity: 1 }, { from: { x: turn * 24, opacity: 0 } });
     }
     // Only when another outfit is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  // On phones held upright the sheet lies over the stage, which frames the mannequin above it.
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!el || typeof ResizeObserver !== "function") return;
-    // The same two queries as in today.css put the panel beside the stage.
-    const beside = matchMedia("(min-width: 900px), (orientation: landscape) and (max-height: 500px)");
-    const measure = () => setInset(beside.matches ? 0 : el.offsetHeight);
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    beside.addEventListener("change", measure);
-    return () => {
-      watch.disconnect();
-      beside.removeEventListener("change", measure);
-    };
-  }, []);
+  // The sheet takes the focus when it opens, and hands it back to its handle when it closes.
+  const wasMore = useRef(false);
+  useEffect(() => {
+    if (more === wasMore.current) return;
+    wasMore.current = more;
+    if (more) details.current?.focus({ preventScroll: true });
+    else if (document.activeElement === document.body || details.current?.contains(document.activeElement)) {
+      handle.current?.focus({ preventScroll: true });
+    }
+  }, [more]);
 
   const wearIt = () => {
     if (!outfit) return;
     const ids = outfit.pieceIds;
     if (wearing) {
-      void store.unwear();
-      toast("Not wearing it today.", { action: { label: "Undo", run: () => void store.wearToday(ids) } });
-    } else {
-      setGlow((n) => n + 1);
-      prefs.set("worn", `${keyOf(ids)}\n${outfit.reason}`);
-      void store.wearToday(ids);
+      const saved = store.unwear();
+      toast("Not wearing it today", { action: { label: "Undo", run: () => void store.wearToday(ids) } });
+      return attempt(saved, MARK_FAILED);
     }
+    prefs.set("worn", `${keyOf(ids)}\n${outfit.reason}`);
+    return attempt(store.wearToday(ids), "Today's outfit could not be saved on this device");
+  };
+  const like = () => outfit && attempt(store.mark(outfit.key, { opinion: liked ? null : "liked" }), MARK_FAILED);
+  /** A double tap only ever likes. */
+  const love = () => {
+    if (!outfit || liked) return;
+    haptic("success");
+    void attempt(store.mark(outfit.key, { opinion: "liked" }), MARK_FAILED);
   };
   const notForMe = () => {
     if (!outfit) return;
     const before = liked ? "liked" : null;
     const restore = deck.hide();
     haptic("step");
+    setMore(false);
     // Saving is separate, so a saved outfit stays saved.
-    void store.mark(outfit.key, { opinion: "disliked" });
-    toast("You will not see that outfit again.", {
+    const saved = store.mark(outfit.key, { opinion: "disliked" });
+    toast("You will not see that outfit again", {
       action: {
         label: "Undo",
         run: () => {
@@ -252,9 +311,10 @@ export default function Today() {
         },
       },
     });
+    return attempt(saved, MARK_FAILED);
   };
 
-  const washing = garments.filter((g) => g.unavailable);
+  const inWash = garments.filter((g) => g.unavailable);
   const toCheck = garments.filter((g) => g.status === "review").length;
   const anyOutfit = () => navigate("/", {}, true);
   const forced = (mustInclude ?? []).flatMap((id) => byId.get(id)?.name ?? []).join(", ");
@@ -266,12 +326,12 @@ export default function Today() {
       if (!synced) {
         return online
           ? null
-          : { title: "You are offline", text: "Connect once to load your wardrobe." };
+          : { title: "You are offline", text: "Connect once to load your wardrobe" };
       }
       return {
         title: "Your wardrobe is empty",
-        text: "Add a top, a pair of trousers and a pair of shoes to get your first outfit.",
-        actions: <Button variant="primary" onClick={() => navigate("/add")}>Add clothes</Button>,
+        text: "A top, trousers and shoes make your first outfit",
+        actions: <Button variant="primary" onClick={() => navigate("/add")}>Add photos</Button>,
       };
     }
     if (status === "error") {
@@ -287,16 +347,16 @@ export default function Today() {
       text: gap?.message ?? "You have passed on every outfit that works here. Add clothes for new ones.",
       actions: (
         <>
-          <Button variant="primary" onClick={() => navigate("/add")}>Add clothes</Button>
+          <Button variant="primary" onClick={() => navigate("/add")}>Add photos</Button>
           {!!mustInclude?.length && <Button onClick={anyOutfit}>Show any outfit</Button>}
-          {washing.length > 0 && (
-            <Button onClick={() => void store.updateGarments(washing.map((g) => g.id), { unavailable: false })}>
+          {inWash.length > 0 && (
+            <Button onClick={() => attempt(store.updateGarments(inWash.map((g) => g.id), { unavailable: false }), MARK_FAILED)}>
               Bring back from the wash
             </Button>
           )}
           {toCheck > 0 && <Button onClick={() => navigate("/wardrobe")}>Check {toCheck === 1 ? "1 piece" : `${toCheck} pieces`}</Button>}
           {occasion !== "everyday" && (
-            <Button onClick={() => void store.updateSettings({ occasion: "everyday" })}>Try everyday</Button>
+            <Button onClick={() => attempt(store.updateSettings({ occasion: "everyday" }), MARK_FAILED)}>Try everyday</Button>
           )}
         </>
       ),
@@ -304,76 +364,104 @@ export default function Today() {
   };
   const empty = outfit ? null : message();
 
+  /** The sheet lies over the figure and the controls. */
+  const covered = more && !beside && !empty;
+  const asking = !mustInclude?.length && question;
+
   return (
-    <div className="today" style={{ "--inset": `${inset}px` } as CSSProperties}>
-      {/* A little more than the sheet, so the shoes' reflection shows above its rounded edge. */}
-      <Stage pieces={pieces} neighbours={neighbours} turn={turn} inset={inset && inset + 16} area={areaOf(sheetOpen ? piece : null)} glow={glow} />
-      <div className="today__top"><Conditions /></div>
-      <section ref={panel} className="today__panel" aria-label="Today's outfit" {...swipe}>
-        {/* One question at a time on a small screen. */}
-        {!mustInclude?.length && <Laundry day={day} />}
-        {!!mustInclude?.length && (
-          <div className="around">
-            <p>Built around {forced || "a piece that is gone"}</p>
-            <IconButton icon="close" label="Show any outfit" onClick={anyOutfit} />
-          </div>
-        )}
-        <div ref={content} className="today__content">
-          {empty ? (
-            <div className="today__empty">
-              <h1 className="display">{empty.title}</h1>
-              <p className="secondary">{empty.text}</p>
-              <div className="today__choices">{empty.actions}</div>
+    <div className={`today${covered ? " today--more" : ""}${empty ? " today--empty" : ""}`}>
+      <Backdrop tone={tone} />
+      <Stage pieces={pieces} neighbours={neighbours} turn={turn} area={areaOf(sheetOpen ? piece : null)} onDoubleTap={love} inert={covered}>
+        {!!garments.length && <Conditions />}
+      </Stage>
+      <section className="today__panel" aria-label="Today's outfit" {...swipe}>
+        {computer && <Suspense fallback={null}><GetAppOffer /></Suspense>}
+        <div className="today__bar" inert={covered}>
+          {asking && (
+            <div className="today__notice">
+              <button type="button" data-press="" aria-haspopup="dialog" onClick={() => setWashing(true)}>{asking.text}</button>
+              <IconButton icon="close" label="Nothing to wash" onClick={asking.done} />
             </div>
-          ) : (
-            <>
-              <div className="today__head">
-                <div className="today__name">
-                  <p className="caption today__date">{dateLine(day)}</p>
-                  {outfit ? <h1 className="display">{name}</h1> : (
-                    <h1><span className="visually-hidden">Getting your outfit</span><Skeleton width="70%" height={28} /></h1>
-                  )}
-                </div>
+          )}
+          {!!mustInclude?.length && (
+            <div className="today__notice">
+              <p>Built around {forced || "a piece that is gone"}</p>
+              <IconButton icon="close" label="Show any outfit" onClick={anyOutfit} />
+            </div>
+          )}
+          {!empty && atEnd && at > 0 && <p className="today__notice">Last outfit for today</p>}
+          {!empty && (
+            <div className="today__line">
+              <div ref={title} className="today__name">
+                {outfit ? <h1 title={name} onClick={() => setMore(true)}>{name}</h1> : (
+                  <h1><span className="visually-hidden">Getting your outfit</span><Skeleton width={200} height={22} /></h1>
+                )}
+                <button ref={handle} type="button" className="icon-btn today__handle" data-press="" aria-label="Details" title="Details"
+                  aria-expanded={more} onClick={() => setMore(true)}>
+                  <Icon name="up" size={20} />
+                </button>
+              </div>
+              {outfit && <Toggle on={liked} label="Like" icon="heart" onClick={like} />}
+            </div>
+          )}
+        </div>
+        {empty ? (
+          <div className="today__empty">
+            <Empty page title={empty.title} text={empty.text}>
+              <div className="today__choices">{empty.actions}</div>
+            </Empty>
+          </div>
+        ) : (
+          <>
+            <div ref={details} className="today__details" role="group" aria-label="Outfit details" tabIndex={-1}>
+              <div className="today__sheethead">
+                <span className="today__grip" aria-hidden="true" />
+                <h2 className="name">{name}</h2>
+                <IconButton icon="close" label="Close" onClick={() => setMore(false)} />
+              </div>
+              <div ref={content} className="today__content">
+                <p className="meta today__date">{dateLine(day)}</p>
+                <ul className="pieces" aria-label="Pieces">
+                  {outfit
+                    ? pieces.map((g) => (
+                      <li key={g.id}>
+                        <button type="button" data-press="" className="pieces__chip" aria-haspopup="dialog" title={g.name}
+                          onClick={() => { setPicked(g.id); setSheetOpen(true); }}>
+                          <Thumb src={g.images?.thumb} alt="" retryKey={media} onError={() => void store.renewImages()} />
+                          <span className="pieces__text">
+                            <span className="pieces__name">{g.name}</span>
+                            <span className="pieces__slot meta">{SLOT_NAMES[g.slot]}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))
+                    : [0, 1, 2, 3].map((i) => <li key={i}><Skeleton width={72} height={96} radius={0} /></li>)}
+                </ul>
+                {why && <p className="meta today__why">{why}</p>}
                 {outfit && (
                   <div className="today__marks">
-                    <IconButton icon="heart" label="Like" filled={liked} aria-pressed={liked}
-                      onClick={() => void store.mark(outfit.key, { opinion: liked ? null : "liked" })} />
-                    <IconButton icon="bookmark" label="Save" filled={saved} aria-pressed={saved}
-                      onClick={() => void store.mark(outfit.key, { saved: !saved, outfit })} />
-                    <NotForMe onClick={notForMe} />
+                    <Rows>
+                      <Toggle row on={saved} label="Save" icon="bookmark"
+                        onClick={() => attempt(store.mark(outfit.key, { saved: !saved, outfit }), MARK_FAILED)} />
+                      <Row icon="thumbDown" label="Not for me" chevron={false} onClick={notForMe} />
+                      {asking && !beside && <Row icon="wash" label="Laundry" aria-haspopup="dialog" onClick={() => setWashing(true)} />}
+                    </Rows>
                   </div>
                 )}
               </div>
-              <ul className="pieces" aria-label="Pieces">
-                {outfit
-                  ? pieces.map((g) => (
-                    <li key={g.id}>
-                      <button type="button" data-press="" className="pieces__chip" aria-haspopup="dialog" title={g.name}
-                        onClick={() => { setPicked(g.id); setSheetOpen(true); }}>
-                        <Thumb src={g.images?.thumb} alt="" retryKey={media} onError={() => void store.renewImages()} />
-                        <span className="pieces__text">
-                          <span className="pieces__name">{g.name}</span>
-                          <span className="pieces__slot caption">{SLOT_NAMES[g.slot]}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))
-                  : [0, 1, 2, 3].map((i) => <li key={i}><Skeleton width={56} height={70} /></li>)}
-              </ul>
-              <p className="secondary today__why">{atEnd && at > 0 ? "That is every outfit for today." : why}</p>
-            </>
-          )}
-        </div>
-        {!empty && (
-          <div className="actions">
-            <Button disabled={!outfit || at === 0} onClick={() => move(-1)}><Icon name="back" size={20} />Back</Button>
-            <WearButton wearing={wearing} onClick={wearIt} />
-            <Button disabled={!outfit || atEnd} onClick={() => move(1)}>Next<Icon name="next" size={20} /></Button>
-          </div>
+            </div>
+            <div className="actions" inert={covered}>
+              <IconButton icon="back" label="Back" disabled={!outfit || at === 0} onClick={() => move(-1)} />
+              <WearButton wearing={wearing} onClick={wearIt} />
+              <IconButton icon="next" label="Next" disabled={!outfit || atEnd} onClick={() => move(1)} />
+            </div>
+          </>
         )}
         <p className="visually-hidden" aria-live="polite">{outfit ? `${name}. ${pieces.map((g) => g.name).join(", ")}.` : ""}</p>
       </section>
-      <PieceSheet piece={piece} open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      {covered && <div className="today__scrim" aria-hidden="true" onClick={() => setMore(false)} />}
+      <PieceSheet piece={piece} open={sheetOpen} onClose={() => setSheetOpen(false)} onWearWith={() => setMore(false)} />
+      <LaundrySheet question={question} open={washing} onClose={() => setWashing(false)} />
     </div>
   );
 }

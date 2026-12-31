@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/ui/Button";
 import { jump, spring } from "../../src/ui/motion";
-import { Segmented } from "../../src/ui/Segmented";
+import { Row } from "../../src/ui/Row";
+import { Segmented, Tabs } from "../../src/ui/Segmented";
 import { Sheet } from "../../src/ui/Sheet";
 import { Toaster } from "../../src/ui/Toaster";
 import { dismiss, toast, toasts } from "../../src/ui/toast";
@@ -65,6 +66,15 @@ describe("sheet", () => {
     expect(host.inert).toBe(false);
     expect(document.activeElement).toBe(opener);
   });
+
+  it("still closes on Escape when what had focus has gone", async () => {
+    act(() => root.render(<WithSheet />));
+    act(() => button("Open").click());
+    (document.activeElement as HTMLElement).blur();
+    press(document.body, "Escape");
+    await act(() => new Promise((r) => setTimeout(r, 900)));
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
 });
 
 // Before the toast tests: their fake clock would hold back the shared animation frame.
@@ -114,5 +124,38 @@ describe("segmented control", () => {
     press(button("A"), "ArrowLeft");
     expect(change).toHaveBeenCalledWith("b");
     expect(document.activeElement).toBe(button("B"));
+  });
+});
+
+describe("underline tabs", () => {
+  it("are one tab stop that arrow keys move through", () => {
+    const change = vi.fn();
+    const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }] as const;
+    act(() => root.render(<Tabs label="Show" options={options} value="b" onChange={change} />));
+    expect(button("B").getAttribute("aria-selected")).toBe("true");
+    expect([button("A").tabIndex, button("B").tabIndex]).toEqual([-1, 0]);
+    press(button("B"), "ArrowRight");
+    expect(change).toHaveBeenCalledWith("a");
+    expect(document.activeElement).toBe(button("A"));
+  });
+});
+
+describe("row", () => {
+  it("is a switch, a button with the shared feedback, or plain words", async () => {
+    const change = vi.fn();
+    act(() => root.render(
+      <>
+        <Row label="Sounds" checked={false} onChange={change} />
+        <Row label="Export" onClick={() => Promise.resolve(false)} />
+        <Row label="Version" value="1" />
+      </>,
+    ));
+    const [toggle, action] = [...host.querySelectorAll("button")];
+    expect([toggle!.getAttribute("role"), toggle!.getAttribute("aria-checked")]).toEqual(["switch", "false"]);
+    act(() => toggle!.click());
+    expect(change).toHaveBeenCalledWith(true);
+    await act(async () => action!.click());
+    expect(action!.getAttribute("data-press-state")).toBe("error");
+    expect(host.querySelectorAll("button")).toHaveLength(2);
   });
 });

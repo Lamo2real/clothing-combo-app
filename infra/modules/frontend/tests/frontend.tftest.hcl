@@ -114,3 +114,38 @@ run "signing_key_stays_out_of_state" {
     error_message = "The key is never destroyed by a deploy."
   }
 }
+
+run "downloads" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for path in ["/downloads/manifest.json", "/downloads/latest.json"] : anytrue([
+        for b in aws_cloudfront_distribution.this.ordered_cache_behavior :
+        b.path_pattern == path && b.cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" && length(b.function_association) == 0
+      ])
+    ])
+    error_message = "The list of downloads is never cached."
+  }
+
+  assert {
+    condition = anytrue([
+      for b in aws_cloudfront_distribution.this.ordered_cache_behavior :
+      b.path_pattern == "/downloads/*" && b.target_origin_id == "web" && length(b.function_association) == 0
+    ])
+    error_message = "Installers are served as they are: a missing one is never index.html."
+  }
+
+  assert {
+    condition = (
+      index([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern], "/downloads/manifest.json") <
+      index([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern], "/downloads/*")
+    )
+    error_message = "The first match wins: manifest.json comes before the other downloads."
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_distribution.this.custom_error_response) == 0
+    error_message = "No error page is put in place of a missing file."
+  }
+}
