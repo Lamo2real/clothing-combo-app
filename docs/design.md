@@ -94,7 +94,9 @@ check listed under it. Computers have a drop area and the latest pieces below.
 
 **Sign in.** The word Wardrobe, two fields, Log in, Forgot password, and Create account at the bottom. No picture, no slogan.
 **Onboarding.** Two steps, skippable, one question or action each.
-**Account.** Rows in groups with small muted headings. Log out, then delete account, last.
+**Account.** Rows in groups with small muted headings. Log out, then delete account, last. Admins also have a People row.
+**People (admins).** Back, title, count, and Add person as an icon. A search field, then one row a person: email, one muted
+line (last used, joined), status at the end when it is not active. A row opens a sheet with what can be done.
 
 ## Words
 

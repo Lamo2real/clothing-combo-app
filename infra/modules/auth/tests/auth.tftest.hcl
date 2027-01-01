@@ -8,6 +8,7 @@ mock_provider "aws" {
 
 variables {
   name                 = "wardrobe-test"
+  app_origin           = "https://app.example.test"
   signup_function_arn  = "arn:aws:lambda:eu-north-1:123456789012:function:wardrobe-test-signup"
   signup_function_name = "wardrobe-test-signup"
 }
@@ -38,5 +39,12 @@ run "pool_and_client" {
   assert {
     condition     = aws_lambda_permission.signup.source_arn == "arn:aws:cognito-idp:eu-north-1:123456789012:userpool/eu-north-1_TEST"
     error_message = "Only this pool may call the signup function."
+  }
+
+  assert {
+    condition = alltrue([for part in [var.app_origin, "{username}", "{####}"] :
+      strcontains(aws_cognito_user_pool.this.admin_create_user_config[0].invite_message_template[0].email_message, part)
+    ])
+    error_message = "An invitation says where to go, who to log in as and the temporary password."
   }
 }

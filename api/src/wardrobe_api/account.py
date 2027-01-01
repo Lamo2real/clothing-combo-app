@@ -1,6 +1,7 @@
 """The account Lambda: export and account deletion, started by the API as an async invoke.
 
-The event is ``{"job": "export"|"purge", "userId", "username", "exportId"?}``. Both jobs are safe to run again: a
+The event is ``{"job": "export"|"purge"|"close", "userId", "username", "exportId"?}``. ``close``
+is the admin deleting someone: it blocks the account first, which the API does itself for ``purge``. All jobs are safe to run again: a
 failure raises, Lambda retries, and then the event waits in the dead-letter queue.
 """
 
@@ -45,6 +46,8 @@ def block(store: db.Store, sub: str) -> None:
         condition="attribute_not_exists(#d)",
         names={"#d": "deleting"},
     )
+    # So the admin's list says so, and a paused account on its way out is not switched on again.
+    store.update(keys.PEOPLE_PK, keys.person_sk(sub), {"closing": db.iso(store.now())})
 
 
 def _cognito(clients: Clients, operation: str, username: str) -> Any:
@@ -91,6 +94,7 @@ def purge(clients: Clients, sub: str, username: str) -> None:
         sleep(wait)
         _sweep(clients, sub)
     _cognito(clients, "admin_delete_user", username)
+    store.delete(keys.PEOPLE_PK, keys.person_sk(sub))
     # What stays: a random id and two dates. It also refuses a token that has not expired yet.
     store.put(
         {
@@ -221,6 +225,9 @@ def run(event: dict[str, Any], clients: Clients) -> None:
     username = str(event.get("username") or sub)
     try:
         if job == "purge" and sub:
+            purge(clients, sub, username)
+        elif job == "close" and sub:
+            block(clients.store, sub)
             purge(clients, sub, username)
         elif job == "export" and sub:
             export(clients, sub, username, str(event.get("exportId") or ""))

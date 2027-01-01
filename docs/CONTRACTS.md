@@ -43,7 +43,7 @@ CORS. The user id comes only from the verified token's `sub`; another user's id 
 | Route | Body → answer |
 |---|---|
 | `GET /v1/health` (public) | → `{ok, version}` |
-| `GET /v1/me`, `PATCH /v1/me` | `{style?, onboarded?, settings?}` → `Me` (created on first use) |
+| `GET /v1/me`, `PATCH /v1/me` | `{style?, onboarded?, settings?, consent?}` → `Me` (created on first use; `admin` only says whether to show People) |
 | `POST /v1/session/media`, `DELETE /v1/session/media` | → 204 and the CloudFront signed cookies for `/img/{sub}/*`, 12 hours |
 | `POST /v1/garments/batch` (at most 25) | `{garments: NewGarment[]}` → `BatchResult` |
 | `POST /v1/garments/{id}/uploads` | `{sides}` → `{uploads}`: sign again, add or replace a side |
@@ -59,6 +59,7 @@ CORS. The user id comes only from the verified token's `sub`; another user's id 
 | `GET /v1/weather?lat=&lon=` | → `WeatherNow`; one decimal only; cached 1 hour per place |
 | `POST /v1/export`, `GET /v1/export/{id}` | → `ExportJob` |
 | `DELETE /v1/account` | token issued in the last 5 minutes → 202 |
+| `/v1/admin/people…` | admins only, section 4.5 |
 
 ### 4.1 Photo flow
 
@@ -76,7 +77,7 @@ CORS. The user id comes only from the verified token's `sub`; another user's id 
 
 Table `wardrobe-prod-data` (`pk`, `sk`, `gsi1` = `gsi1pk`, `gsi1sk`, TTL `ttl`): `USER#{sub}` with `PROFILE`, `GARMENT#{id}`,
 `HASH#{sha256}`, `MARK#{key}`, `WEAR#{day}`, `USAGE#{day}`, `EXPORT#{id}`; `SYSTEM` with `CONFIG`, `DAY#{day}`,
-`WEATHER#{lat},{lon}`. `gsi1` is `USER#{sub}` / `U#{updatedAt}#{id}` for sync.
+`WEATHER#{lat},{lon}`; `PEOPLE` with `{sub}`: the day last used and, while being deleted, `closing`, never more. `gsi1` is `USER#{sub}` / `U#{updatedAt}#{id}` for sync.
 Media bucket: `in/{sub}/{garmentId}/{side}/{uploadId}` (originals, never served), `img/{sub}/{garmentId}/{name}-{version}.webp`
 (served, immutable), `export/{sub}/` (deleted after 1 day). Only `api/src/wardrobe_api/keys.py` builds keys.
 
@@ -89,7 +90,8 @@ Python 3.13, arm64, package `wardrobe_api`, names `wardrobe-prod-<name>`.
 | `api` | `wardrobe_api.http.handler` | zip | 1024, 15 s | HTTP API |
 | `signup` | `wardrobe_api.signup.handler` | zip | 256, 5 s | Cognito PreSignUp, PostConfirmation |
 | `tag` | `wardrobe_api.tag.handler` | zip | 512, 150 s | SQS |
-| `account` | `wardrobe_api.account.handler` | zip | 1024, 900 s | async invoke by `api` (export, purge) |
+| `account` | `wardrobe_api.account.handler` | zip | 1024, 900 s | async invoke by `api` (export, purge) and `admin` (close) |
+| `admin` | `wardrobe_api.admin.handler` | zip | 512, 15 s | HTTP API, `/v1/admin/*` |
 | `cut` | `wardrobe_cut.handler.handler` | container `api/cut/` | 6144, 60 s | SQS from S3 `in/` |
 
 Environment: `TABLE_NAME`, `MEDIA_BUCKET`, `USER_POOL_ID`, `ACCOUNT_FUNCTION`, `CUT_QUEUE_URL`, `TAG_QUEUE_URL`,
@@ -101,6 +103,28 @@ domain, read from SSM to avoid a cycle), `APP_VERSION`. Limits default in code a
 1,500 garments a user, 800 photos a user a day, 5,000 photos a day in total, 10 retries a garment, one export a day; sign-up
 closes for the day at 20 confirmed accounts or 30 attempts. Reserved atomically before any paid work. A reservation is
 good on the UTC day it was made: a photo processed on a later day is counted again on that day. A switch in `SYSTEM/CONFIG` stops sign-up, cutting or tagging.
+
+### 4.5 Admin
+
+An admin sees who uses the app and manages their accounts, never what they add. That is enforced by the `admin`
+function's own role, not by its code: it may use the sign-in service, the `PEOPLE` partition and the account function, and
+nothing else. Anything added to `PEOPLE` or to these answers must keep to that.
+
+| Route | Body → answer |
+|---|---|
+| `GET /v1/admin/people?email=&cursor=` | → `PeoplePage`, 60 a page; `email` is how the address starts |
+| `POST /v1/admin/people` | `{email}` → 201 `Person`; Cognito emails a temporary password that works for 7 days |
+| `POST /v1/admin/people/{id}/{pause\|resume\|invite}` | → `Person`; `invite` sends a new temporary password to someone who has not joined |
+| `DELETE /v1/admin/people/{id}` | password entered in the last 5 minutes → 202; locked out at once, then removed like a deleted account |
+
+- **Who is an admin:** members of the Cognito group `admin`. Each call needs the group in the token and an enabled member
+  right now. The group is changed only with the owner's AWS credentials ([DEPLOYMENT.md](DEPLOYMENT.md) section 1);
+  no function may add to it or set a password. An admin's own account cannot be paused or deleted here.
+- A paused person cannot log in; what is open stops when its token ends, within 15 minutes;
+  the cookies for their own pictures last up to 12 hours. Nothing of theirs is removed.
+- Someone invited agrees to the terms when they choose their password (`consent` on `PATCH /v1/me`).
+- `GET /v1/me` keeps the day someone used the app, once a day.
+- The app is free. There is no plan, price or payment anywhere yet.
 
 ## 5. AWS
 
@@ -122,7 +146,7 @@ nothing loads from another site.
 | `app/` | shell, navigation, service worker registration |
 | `ui/` | tokens, buttons, rows, fields, tabs, sheet, chips, toast, icons, motion, sound, haptics |
 | `data/` | IndexedDB, sync, API client, auth, upload queue, mock mode |
-| `screens/today`, `screens/capture`, `screens/wardrobe`, `screens/account` | one folder per area |
+| `screens/today`, `screens/capture`, `screens/wardrobe`, `screens/account`, `screens/people` | one folder per area; People (`/people`) is opened from Account, by admins only |
 
 - `data/store.ts` is the only way screens read or change data. It answers from memory, saves to IndexedDB and syncs in the
   background; changes made offline are queued and replayed.

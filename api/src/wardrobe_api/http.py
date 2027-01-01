@@ -83,19 +83,25 @@ class Route:
     allow_deleting: bool
 
 
-_registry: dict[tuple[str, str], Route] = {}
+Registry = dict[tuple[str, str], Route]
+_registry: Registry = {}
 
 
 def route(
-    method: str, path: str, *, public: bool = False, allow_deleting: bool = False
+    method: str,
+    path: str,
+    *,
+    public: bool = False,
+    allow_deleting: bool = False,
+    registry: Registry = _registry,
 ) -> Callable[[Handler], Handler]:
     """``{name}`` matches one path segment. ``allow_deleting``: may write while the account is being deleted."""
 
     def register(handler: Handler) -> Handler:
-        if (method, path) in _registry:
+        if (method, path) in registry:
             raise RuntimeError(f"route registered twice: {method} {path}")
         regex = re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", path)
-        _registry[(method, path)] = Route(method, path, re.compile(f"^{regex}$"), handler, public, allow_deleting)
+        registry[(method, path)] = Route(method, path, re.compile(f"^{regex}$"), handler, public, allow_deleting)
         return handler
 
     return register
@@ -107,7 +113,18 @@ def all_routes() -> list[Route]:
 
     for module in pkgutil.iter_modules(package.__path__):
         importlib.import_module(f"{package.__name__}.{module.name}")
-    return sorted(_registry.values(), key=lambda r: r.path.count("{"))
+    return fixed_first(_registry)
+
+
+def fixed_first(registry: Registry) -> list[Route]:
+    return sorted(registry.values(), key=lambda r: r.path.count("{"))
+
+
+def groups(claims: Mapping[str, Any]) -> set[str]:
+    """API Gateway hands a list claim over as the text "[a b]"."""
+    raw = claims.get("cognito:groups") or ""
+    names = raw if isinstance(raw, list) else str(raw).strip("[]").replace(",", " ").split()
+    return {str(name) for name in names}
 
 
 def _response(
@@ -154,9 +171,23 @@ def _claims(context: Mapping[str, Any]) -> dict[str, Any]:
     return dict(claims) if isinstance(claims, Mapping) else {}
 
 
-def _find(method: str, path: str) -> tuple[Route, dict[str, str]]:
+FRESH_S = 5 * 60
+SKEW_S = 60
+
+
+def require_recent_sign_in(clients: Clients, request: Request, message: str) -> None:
+    try:
+        # ``auth_time`` is when the password was entered. ``iat`` moves with every silent refresh.
+        signed_in = float(request.claims.get("auth_time", ""))
+    except (TypeError, ValueError):
+        signed_in = 0.0
+    if not -SKEW_S <= clients.now().timestamp() - signed_in <= FRESH_S:
+        raise ApiError(403, "sign_in_again", message)
+
+
+def _find(method: str, path: str, routes: list[Route]) -> tuple[Route, dict[str, str]]:
     known = False
-    for candidate in all_routes():
+    for candidate in routes:
         match = candidate.pattern.match(path)
         if match:
             known = True
@@ -179,7 +210,10 @@ def _where(e: BaseException) -> str:
     return " < ".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in reversed(tail))
 
 
-def dispatch(event: Mapping[str, Any], clients: Clients | None = None) -> dict[str, Any]:
+def dispatch(
+    event: Mapping[str, Any], clients: Clients | None = None, routes: list[Route] | None = None
+) -> dict[str, Any]:
+    """``routes``: another function's own (admin.py). By default, this API's."""
     started = time.perf_counter()
     context = event.get("requestContext") or {}
     method = str((context.get("http") or {}).get("method") or "GET").upper()
@@ -189,7 +223,7 @@ def dispatch(event: Mapping[str, Any], clients: Clients | None = None) -> dict[s
     label = "unmatched"  # the route's pattern once matched: the raw path holds ids
     error_code = None
     try:
-        chosen, params = _find(method, path)
+        chosen, params = _find(method, path, all_routes() if routes is None else routes)
         label = chosen.path
         claims = _claims(context)
         user_id = str(claims.get("sub") or "")

@@ -1,6 +1,7 @@
 // The HTTP API of docs/CONTRACTS.md section 4. Same origin, so there is no base address and no CORS.
 import type {
-  ApiError, BakeUpload, BatchResult, ExportJob, GarmentPatch, Me, NewGarment, OutfitMarks, PhotoSide, PresignedPost,
+  ApiError, BakeUpload, BatchResult, ExportJob, GarmentPatch, Me, NewGarment, OutfitMarks, PeoplePage, Person, PersonAction,
+  PhotoSide, PresignedPost,
   Settings, StyleId, SyncPage, WearPage, WeatherNow,
 } from "../shared/api";
 import type { Garment, Outfit, WearEvent } from "../shared/types";
@@ -9,7 +10,7 @@ import type { Landmarks } from "../shared/scene";
 export type Opinion = "liked" | "disliked";
 /** PUT /v1/outfits/marks/{key}. Liked and disliked exclude each other; saved is separate. */
 export interface MarkChange { opinion?: Opinion | null; saved?: boolean; outfit?: Outfit }
-export interface MePatch { style?: StyleId; onboarded?: boolean; settings?: Settings }
+export interface MePatch { style?: StyleId; onboarded?: boolean; settings?: Settings; consent?: string }
 export interface Baked { bakeId: string; landmarks: { front?: Landmarks; back?: Landmarks }; hex: string }
 
 /** status 0: the request never got an answer. */
@@ -56,6 +57,10 @@ export interface Api {
   startExport(): Promise<ExportJob>;
   exportJob(id: string): Promise<ExportJob>;
   deleteAccount(): Promise<void>;
+  people(email: string, cursor?: string): Promise<PeoplePage>;
+  invite(email: string): Promise<Person>;
+  actOn(person: string, action: PersonAction): Promise<Person>;
+  deletePerson(person: string): Promise<void>;
 }
 
 const OFFLINE = "No connection. Try again when you are online.";
@@ -145,5 +150,10 @@ export function httpApi(
     startExport: () => call("POST", "/export"),
     exportJob: (job) => call("GET", `/export/${id(job)}`),
     deleteAccount: () => call("DELETE", "/account"),
+    people: (email, cursor) =>
+      call("GET", `/admin/people?${new URLSearchParams({ ...(email && { email }), ...(cursor && { cursor }) }).toString()}`),
+    invite: (email) => call("POST", "/admin/people", { email }),
+    actOn: (person, action) => call("POST", `/admin/people/${id(person)}/${action}`),
+    deletePerson: (person) => call("DELETE", `/admin/people/${id(person)}`),
   };
 }

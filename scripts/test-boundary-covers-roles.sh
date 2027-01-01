@@ -8,7 +8,7 @@ allowed="$(grep -oE "$pattern" "${root}/infra/bootstrap/boundary.tf" | sort -u)"
 modules="${root}/infra/modules"
 # A name followed by "=" is a condition key, not an action.
 granted="$(grep -ohE "$pattern( *=)?" "${modules}/function/main.tf" "${modules}/signup/main.tf" "${modules}/api/main.tf" \
-  "${modules}/pipeline/main.tf" "${modules}/account/main.tf" | grep -v "=" | sort -u)"
+  "${modules}/pipeline/main.tf" "${modules}/account/main.tf" "${modules}/admin/main.tf" | grep -v "=" | sort -u)"
 failed=0
 count=0
 while read -r action; do

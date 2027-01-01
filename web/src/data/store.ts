@@ -1,9 +1,9 @@
 // The only way screens read or change data. It answers from memory, saves to IndexedDB and syncs in the background.
 // Read with useStore(selector): select a field of State, never a new object, and derive in the component.
 import { useSyncExternalStore } from "react";
-import type { ExportJob, Me, OutfitMarks, Settings, StyleId } from "../shared/api";
+import type { ExportJob, Me, OutfitMarks, PeoplePage, Person, PersonAction, Settings, StyleId } from "../shared/api";
 import type { Garment, Weather, WearEvent } from "../shared/types";
-import { authProblem, type Auth, type SignInStep } from "./auth";
+import { authProblem, CONSENT_VERSION, type Auth, type SignInStep } from "./auth";
 import type { Baker, Points } from "./bake";
 import type { Db } from "./db";
 import { browserEnv } from "./env";
@@ -61,6 +61,7 @@ export interface Env {
 
 const DEFAULT_ME: Me = {
   userId: "",
+  admin: false,
   style: null,
   onboarded: false,
   settings: { theme: "auto", sounds: true, haptics: true, occasion: "everyday", place: null },
@@ -788,6 +789,18 @@ export function createStore(env: Env) {
     return changes.length ? push(...changes) : Promise.resolve(true);
   }
 
+  /** For what the server allows only just after a password was typed. */
+  async function withPassword(password: string): Promise<Api> {
+    const { api, auth } = await backend();
+    try {
+      await auth.confirmPassword(password);
+    } catch (e) {
+      const wrong = (e as { name?: string }).name === "NotAuthorizedException";
+      throw new Error(wrong ? "That password is not right." : authProblem(e), { cause: e });
+    }
+    return api;
+  }
+
   const patchSettings = (change: box.MeChange) => push({ kind: "me", target: "me", change });
 
   return {
@@ -912,7 +925,10 @@ export function createStore(env: Env) {
       return signedIn(await auth((a) => a.signIn(email, password)));
     },
     async setNewPassword(password: string): Promise<SignInStep> {
-      return signedIn(await auth((a) => a.setNewPassword(password)));
+      const step = await signedIn(await auth((a) => a.setNewPassword(password)));
+      // Only someone invited gets here. The screen had them agree, and nothing else has recorded it.
+      if (step === "done") await patchSettings({ consent: CONSENT_VERSION });
+      return step;
     },
     signUp: (email: string, password: string) => auth((a) => a.signUp(email, password)),
     confirmSignUp: (email: string, code: string) => auth((a) => a.confirmSignUp(email, code)),
@@ -928,15 +944,16 @@ export function createStore(env: Env) {
     },
     /** The server asks for a real sign-in from the last 5 minutes, so the password is asked for again. */
     async deleteAccount(password: string): Promise<void> {
-      const { api, auth } = await backend();
-      try {
-        await auth.confirmPassword(password);
-      } catch (e) {
-        const wrong = (e as { name?: string }).name === "NotAuthorizedException";
-        throw new Error(wrong ? "That password is not right." : authProblem(e), { cause: e });
-      }
-      await api.deleteAccount();
+      await (await withPassword(password)).deleteAccount();
       await signOut();
+    },
+
+    // People, for an admin. Nothing of it is kept on this device.
+    people: async (email: string, cursor?: string): Promise<PeoplePage> => (await backend()).api.people(email, cursor),
+    invite: async (email: string): Promise<Person> => (await backend()).api.invite(email),
+    actOn: async (id: string, action: PersonAction): Promise<Person> => (await backend()).api.actOn(id, action),
+    async deletePerson(id: string, password: string): Promise<void> {
+      await (await withPassword(password)).deletePerson(id);
     },
   };
 }

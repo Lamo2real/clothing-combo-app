@@ -56,6 +56,19 @@ Run the same commands (script, then apply):
 3. When a deploy stops with `AccessDenied` on a header policy, origin access control or API that this stack has just
    added: its id is not known yet.
 
+### Make someone an admin
+
+Admins see who uses the app and can add, pause and delete people. Only the owner's AWS credentials can make one, after
+the person has an account:
+
+```bash
+pool="$(aws cognito-idp list-user-pools --max-results 60 --region eu-north-1 --query "UserPools[?Name=='wardrobe-prod-users'].Id" --output text)"
+aws cognito-idp admin-add-user-to-group --region eu-north-1 --user-pool-id "$pool" --group-name admin --username EMAIL
+```
+
+They log out and in again. `admin-remove-user-from-group` takes it back, at once. The admin function needs the boundary
+of this version: run the bootstrap again after the change that added it.
+
 ### What it creates
 
 | Resource | What it is |
@@ -118,7 +131,7 @@ off another app's API or trigger. The API's stage is tagged, so the budget still
 
 A function role can at most: write `wardrobe-prod-*` logs; use items of `wardrobe-prod-*` tables; read, write, list and
 delete in `wardrobe-prod-*` buckets (never the state bucket); use `wardrobe-prod-*` queues; invoke `wardrobe-prod-*`
-functions; read `/wardrobe-prod/*` parameters; delete or sign out users of a pool tagged `Project=wardrobe`; and call
+functions; read `/wardrobe-prod/*` parameters; list, invite, pause, sign out and delete users of a pool tagged `Project=wardrobe` (never make an admin or set a password); and call
 Claude models in EU regions through this account's default Bedrock project.
 
 ## 2. Repository settings

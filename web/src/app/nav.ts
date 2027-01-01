@@ -1,7 +1,7 @@
-// Navigation without a router: four places and the browser's history.
+// Navigation without a router: four places, People for admins, and the browser's history.
 import { useSyncExternalStore } from "react";
 
-export type Path = "/" | "/wardrobe" | "/add" | "/account" | "/kit";
+export type Path = "/" | "/wardrobe" | "/add" | "/account" | "/people" | "/kit";
 export interface NavState {
   /** Today: the outfit must contain these pieces ("Wear with this"). */
   mustInclude?: string[];
@@ -10,7 +10,7 @@ export interface NavState {
 }
 export interface Route { path: Path; state: NavState }
 
-const PATHS: Path[] = ["/", "/wardrobe", "/add", "/account", "/kit"];
+const PATHS: Path[] = ["/", "/wardrobe", "/add", "/account", "/people", "/kit"];
 const listeners = new Set<() => void>();
 
 /** The place the address names. */

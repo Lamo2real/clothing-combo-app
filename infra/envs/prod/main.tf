@@ -72,6 +72,7 @@ module "auth" {
   name                 = local.name
   signup_function_arn  = module.signup.function_arn
   signup_function_name = module.signup.function_name
+  app_origin           = module.frontend.app_origin
 }
 
 module "account" {
@@ -145,6 +146,23 @@ module "api" {
   cdn_private_key_param_arn = module.frontend.private_key_param_arn
 }
 
+module "admin" {
+  source                = "../../modules/admin"
+  name                  = local.name
+  api_id                = module.http_api.api_id
+  api_execution_arn     = module.http_api.execution_arn
+  authorizer_id         = module.api.authorizer_id
+  lambda_zip_path       = var.lambda_zip_path
+  boundary_arn          = var.role_boundary_arn
+  app_version           = var.app_version
+  table_name            = module.data.table_name
+  table_arn             = module.data.table_arn
+  user_pool_id          = module.auth.user_pool_id
+  user_pool_arn         = module.auth.user_pool_arn
+  account_function_name = module.account.function_name
+  account_function_arn  = module.account.function_arn
+}
+
 module "monitoring" {
   source      = "../../modules/monitoring"
   name        = local.name
@@ -155,6 +173,7 @@ module "monitoring" {
   function_names = merge(module.pipeline.function_names, {
     api     = module.api.function_name
     account = module.account.function_name
+    admin   = module.admin.function_name
   })
   signup_function_name = module.signup.function_name
   queue_names          = module.pipeline.queue_names

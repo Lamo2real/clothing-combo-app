@@ -32,6 +32,13 @@ resource "aws_cognito_user_pool" "this" {
 
   admin_create_user_config {
     allow_admin_create_user_only = false # PreSignUp is the gate
+
+    # Someone an admin adds (docs/CONTRACTS.md section 4.5).
+    invite_message_template {
+      email_subject = "You are invited to Wardrobe"
+      email_message = "You have been added to Wardrobe.<br><br>1. Open ${var.app_origin}<br>2. Log in with {username}<br>3. Use this temporary password: {####}<br><br>You then choose your own. It works for 7 days. If you did not expect this, you can ignore it."
+      sms_message   = "Your Wardrobe login is {username} and temporary password {####}"
+    }
   }
 
   lambda_config {

@@ -1,6 +1,6 @@
 // Mock mode (npm run dev:mock): the whole server, in the browser. Its "database" lives apart from the app's own, so
 // signing out empties the app and signing in brings everything back, as with the real thing.
-import type { Me, NewGarment, OutfitMarks, PresignedPost } from "../../shared/api";
+import type { Me, NewGarment, OutfitMarks, Person, PresignedPost } from "../../shared/api";
 import type { Garment, WearEvent } from "../../shared/types";
 import type { Auth } from "../auth";
 import { idbDb, type Db } from "../db";
@@ -20,7 +20,20 @@ interface Server {
   me: Me;
   marks: OutfitMarks;
   wear: WearEvent[];
+  people?: Person[];
 }
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86400_000).toISOString();
+const person = (name: string, joined: number, seen: number | null, rest: Partial<Person> = {}): Person => ({
+  id: name, email: `${name}@example.com`, status: "active", admin: false, joinedAt: daysAgo(joined),
+  seenOn: seen === null ? null : daysAgo(seen).slice(0, 10), ...rest,
+});
+const demoPeople = () => [
+  person("owner", 90, 0, { id: "demo", admin: true }),
+  person("jonas.lindqvist", 41, 1),
+  person("marcus.oyelaran.the.third", 30, 12, { status: "paused" }),
+  person("samir", 3, null, { status: "invited" }),
+];
 
 const PROCESSING_MS = 2500;
 const SIGNED_OUT = "mock.signedOut";
@@ -37,7 +50,7 @@ function fresh(): Server {
     deleted: {},
     jobs: {},
     me: {
-      userId: "demo", style: "old-money", onboarded: true,
+      userId: "demo", admin: true, style: "old-money", onboarded: true,
       settings: { theme: "auto", sounds: true, haptics: true, occasion: "everyday", place: null },
       usage: { garments: garments.length, photosToday: 0 },
       limits: { garments: 1500, photosPerDay: 800 },
@@ -94,6 +107,13 @@ export function mockBackend(db: Db = idbDb("wardrobe-mock"), delay = 120): Backe
       touch(s, Object.assign(g, { status: "review", problem: undefined }));
     }
   }
+
+  const people = (s: Server) => (s.people ??= demoPeople());
+  const someone = (s: Server, id: string) => {
+    const found = people(s).find((p) => p.id === id);
+    if (!found) throw new Failure(404, "not_found", "That person no longer has an account.");
+    return found;
+  };
 
   const api: Api = {
     me: () => server((s) => ({ ...s.me, usage: { ...s.me.usage, garments: Object.keys(s.garments).length } })),
@@ -194,6 +214,21 @@ export function mockBackend(db: Db = idbDb("wardrobe-mock"), delay = 120): Backe
       loaded = Promise.resolve(fresh());
       await db.wipe();
     },
+    people: (email) => server((s) => ({ people: people(s).filter((p) => p.email.startsWith(email.trim().toLowerCase())), cursor: null })),
+    invite: (email) =>
+      server((s) => {
+        if (people(s).some((p) => p.email === email.toLowerCase())) throw new Failure(409, "exists", "That email already has an account.");
+        const made = person(email, 0, null, { email: email.toLowerCase(), status: "invited" });
+        people(s).push(made);
+        return made;
+      }),
+    actOn: (id, action) =>
+      server((s) => {
+        const found = someone(s, id);
+        if (action !== "invite") found.status = action === "pause" ? "paused" : "active";
+        return found;
+      }),
+    deletePerson: (id) => server((s) => void (someone(s, id).status = "deleting")),
   };
 
   const signedOut = () => sessionStorage.getItem(SIGNED_OUT) === "1";

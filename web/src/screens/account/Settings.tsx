@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { navigate } from "../../app/nav";
 import { store, useStore } from "../../data/store";
 import type { StyleId } from "../../shared/api";
 import type { Occasion } from "../../shared/types";
@@ -126,6 +127,12 @@ export function Settings() {
       <GetAppSection />
 
       <Data onLegal={setDoc} />
+
+      {me.admin && (
+        <Rows title="Admin">
+          <Row icon="people" label="People" chevron onClick={() => navigate("/people")} />
+        </Rows>
+      )}
 
       <section className="rows settings__leave" aria-label="Log out or delete">
         <LogOut />

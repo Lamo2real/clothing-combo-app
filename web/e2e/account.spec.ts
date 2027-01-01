@@ -34,3 +34,31 @@ test("deletes the account after the password is given again", async ({ page }) =
   await sheet.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByRole("heading", { name: "Wardrobe", level: 1 })).toBeVisible();
 });
+
+test("an admin sees who uses the app, adds someone and pauses someone", async ({ page }) => {
+  await openToday(page);
+  await goTo(page, "Account");
+  await page.getByRole("button", { name: "People" }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await expect(page.getByText("4 people")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Account" }).filter({ visible: true })).toHaveAttribute("aria-current", "page");
+  await accessible(page);
+  // A long address never makes the page scroll sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.getByLabel("Their email")).toBeFocused();
+  await accessible(page);
+  await page.getByLabel("Their email").fill("new.person@example.com");
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText("5 people")).toBeVisible();
+
+  await page.getByRole("button", { name: /^jonas/ }).click();
+  await accessible(page);
+  await page.getByRole("button", { name: /^Pause account/ }).click();
+  await expect(page.getByRole("button", { name: /^Resume account/ })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: /^jonas.*Paused$/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+});
