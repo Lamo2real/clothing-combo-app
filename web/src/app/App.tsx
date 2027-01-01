@@ -83,6 +83,7 @@ export function App() {
   const settings = useStore((s) => s.me.settings);
   const synced = useStore((s) => s.synced);
   const onboarded = useStore((s) => s.me.onboarded);
+  const admin = useStore((s) => s.me.admin);
   const route = useRoute();
   const main = useRef<HTMLElement>(null);
   const focused = useRef(route.path);
@@ -114,7 +115,9 @@ export function App() {
   // Someone new is shown the way wherever they land, once the server has said they are new.
   const mustOnboard = !signedOut && synced && !onboarded && route.path !== "/kit";
   const bare = signedOut || mustOnboard;
-  const path: Path = bare ? "/account" : route.path;
+  const path: Path = bare || (route.path === "/people" && !admin) ? "/account" : route.path;
+  // People is a page of Account.
+  const tab = path === "/people" ? "/account" : path;
   // A screen for someone signed in never stays up once they are not.
   const shown = useScreen(path, !bare);
   const there = shown.Screen ? shown.path : undefined;
@@ -123,7 +126,7 @@ export function App() {
   }, [mustOnboard, route.path]);
   useEffect(() => {
     if (!there) return;
-    const name = TABS.find((t) => t.href === there)?.label;
+    const name = there === "/people" ? "People" : TABS.find((t) => t.href === there)?.label;
     document.title = name ? `${name} · Wardrobe` : "Wardrobe";
     // Screen readers start at the new screen.
     if (focused.current !== there) main.current?.focus({ preventScroll: true });
@@ -136,13 +139,13 @@ export function App() {
 
   return (
     <div className={bare ? "shell shell--bare" : "shell"}>
-      {!bare && <div className="shell__rail"><TabBar tabs={TABS} current={path} vertical onSelect={go} onIntent={intent} /></div>}
+      {!bare && <div className="shell__rail"><TabBar tabs={TABS} current={tab} vertical onSelect={go} onIntent={intent} /></div>}
       <main ref={main} className="shell__main" tabIndex={-1}>
         <Boundary key={shown.path}>
           <Body shown={shown} />
         </Boundary>
       </main>
-      {!bare && <div className="shell__bar"><TabBar tabs={TABS} current={path} onSelect={go} onIntent={intent} /></div>}
+      {!bare && <div className="shell__bar"><TabBar tabs={TABS} current={tab} onSelect={go} onIntent={intent} /></div>}
       {toasted && <Suspense fallback={null}><Toaster /></Suspense>}
       {reload && (
         <div className="update" role="status">

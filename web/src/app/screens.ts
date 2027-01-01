@@ -8,6 +8,7 @@ const LOADERS: Record<Path, () => Promise<{ default: ComponentType }>> = {
   "/wardrobe": () => import("../screens/wardrobe"),
   "/add": () => import("../screens/capture"),
   "/account": () => import("../screens/account"),
+  "/people": () => import("../screens/people"),
   // The kit page exists only while developing and in the demo.
   "/kit": import.meta.env.DEV || import.meta.env.MODE === "mock" ? () => import("../ui/Kit") : () => import("../screens/today"),
 };

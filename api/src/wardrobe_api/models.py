@@ -383,12 +383,16 @@ def _place(value: Any) -> dict[str, float] | None:
 
 def me_patch(value: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """(top-level profile changes, settings changes)."""
-    body = as_object(value, ("style", "onboarded", "settings"))
+    body = as_object(value, ("style", "onboarded", "settings", "consent"))
     top: dict[str, Any] = {}
     if "style" in body:
         top["style"] = None if body["style"] is None else one_of(body["style"], STYLE_IDS, "style")
     if "onboarded" in body:
         top["onboarded"] = boolean(body["onboarded"], "onboarded")
+    if "consent" in body:
+        if not isinstance(body["consent"], str):
+            raise bad_request("The consent is not valid.")
+        top["consent"] = body["consent"]
     settings: dict[str, Any] = {}
     if "settings" in body:
         raw = as_object(body["settings"], ("theme", "sounds", "haptics", "occasion", "place"), "settings")

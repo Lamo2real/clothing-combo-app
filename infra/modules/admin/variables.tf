@@ -1,0 +1,13 @@
+variable "name" { type = string }
+variable "api_id" { type = string }
+variable "api_execution_arn" { type = string }
+variable "authorizer_id" { type = string }
+variable "lambda_zip_path" { type = string }
+variable "boundary_arn" { type = string }
+variable "app_version" { type = string }
+variable "table_name" { type = string }
+variable "table_arn" { type = string }
+variable "user_pool_id" { type = string }
+variable "user_pool_arn" { type = string }
+variable "account_function_name" { type = string }
+variable "account_function_arn" { type = string }

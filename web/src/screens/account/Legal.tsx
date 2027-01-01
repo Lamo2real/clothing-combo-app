@@ -14,12 +14,18 @@ function Privacy() {
         <li>That you agreed to these words, which version, and when.</li>
         <li>The photos you add, the cut-outs made from them, and what each piece is: type, colour, fabric and so on.</li>
         <li>Outfits you save, like or pass on, what you mark as worn, and your settings.</li>
-        <li>How many photos you add each day, so that limits work.</li>
+        <li>How many photos you add each day, so that limits work, and the day you last used the app.</li>
       </ul>
+      <h3>What the people who run Wardrobe see</h3>
+      <p>
+        Their page lists your email address, when you joined, the day you last used the app and whether your account is
+        paused. It does not show your clothes, photos, outfits or settings. They can invite people by email, and pause or
+        delete an account.
+      </p>
       <h3>Your photos</h3>
       <p>
         Your phone makes each photo smaller before sending it, which removes where it was taken. Photos are stored
-        privately and only you can see them. Photograph clothes, not people.
+        privately, and the app shows them only to you. Photograph clothes, not people.
       </p>
       <h3>Where they are processed</h3>
       <p>
@@ -46,7 +52,10 @@ function Privacy() {
         <li>Deleting your account removes your photos, wardrobe and sign-in. A random number and two dates remain.</li>
       </ul>
       <h3>Your choices</h3>
-      <p>Under Account you can download a copy of everything and delete your account.</p>
+      <p>
+        Under Account you can download a copy of everything and delete your account. If your account is paused you cannot
+        log in: ask us for the copy, or to delete it.
+      </p>
       <p>[To be added by the owner: who is responsible, how to reach them, and where to complain.]</p>
     </>
   );

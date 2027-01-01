@@ -42,7 +42,7 @@ module "fn" {
         "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
       ]
       Resource  = [var.table_arn, "${var.table_arn}/index/gsi1"]
-      Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["SYSTEM", "USER#*"] } }
+      Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["SYSTEM", "PEOPLE", "USER#*"] } }
     },
     { Sid = "ReadAndPurge", Action = ["s3:GetObject", "s3:DeleteObject"], Resource = local.objects },
     { Sid = "WriteExport", Action = ["s3:PutObject", "s3:AbortMultipartUpload"], Resource = ["${var.media_bucket_arn}/export/*"] },

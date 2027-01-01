@@ -12,6 +12,8 @@ export interface ApiError {
 
 export interface Me {
   userId: string;
+  /** Shows the way to People. The server checks every admin call again. */
+  admin: boolean;
   style: StyleId | null;
   onboarded: boolean;
   settings: Settings;
@@ -53,6 +55,20 @@ export type GarmentPatch = { version: number } & Partial<
 
 /** Presigned posts for the atlas and thumbnail baked on the phone; then POST .../baked with the same bakeId. */
 export interface BakeUpload { bakeId: string; atlas: PresignedPost; thumb: PresignedPost }
+
+/** Section 4.5: who uses the app, and never what they add. Admins only. */
+export interface Person {
+  id: string;
+  email: string;
+  status: "active" | "paused" | "invited" | "unconfirmed" | "deleting";
+  admin: boolean;
+  joinedAt: string;
+  /** The day, UTC. null: has not used it yet. */
+  seenOn: string | null;
+}
+/** cursor: null on the last page. */
+export interface PeoplePage { people: Person[]; cursor: string | null }
+export type PersonAction = "pause" | "resume" | "invite";
 
 export interface OutfitMarks { liked: string[]; disliked: string[]; saved: Outfit[] }
 export interface WearPage { events: WearEvent[] }

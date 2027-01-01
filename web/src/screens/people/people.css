@@ -1,0 +1,8 @@
+.people__head { display: flex; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-3)); }
+.people__head .screen-title { flex: 1; }
+.people__head .icon-btn:last-child { margin-right: calc(-1 * var(--space-3)); }
+.people__row .row__text { overflow: hidden; }
+.people__email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people__row .row__value { flex: none; }
+.people__sheet { display: flex; flex-direction: column; gap: var(--space-3); }
+.people__sheet .people__whole { overflow-wrap: anywhere; }

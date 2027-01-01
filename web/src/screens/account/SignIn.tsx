@@ -167,7 +167,7 @@ export function SignIn() {
       else go("signIn", "Your password is changed. Log in");
     });
   const replace = (value: (name: string) => string) =>
-    unless({ password: passwordProblem(value("password")) }, async () => {
+    unless({ password: passwordProblem(value("password")), consent: value("consent") ? undefined : "Tick the box to start." }, async () => {
       if ((await store.setNewPassword(value("password"))) === "done") await arrive();
     });
   const resend = async () => {
@@ -185,6 +185,20 @@ export function SignIn() {
   /** A link inside the consent sentence: pressing it opens the words and leaves the box as it is. */
   const words = (label: string, which: LegalDoc) => (
     <button type="button" data-press="" className="acct-link" aria-haspopup="dialog" onClick={() => setDoc(which)}>{label}</button>
+  );
+  // These words are version CONSENT_VERSION in api/src/wardrobe_api/signup.py: change the two together.
+  const consent = (
+    <>
+      <label className="acct-consent">
+        <input type="checkbox" name="consent" required aria-invalid={errors.consent ? true : undefined}
+          aria-describedby={errors.consent ? "consent-problem" : undefined} />
+        <span>
+          I agree to the {words("terms", "terms")} and the {words("privacy notice", "privacy")}, and to my photos being processed to
+          build my wardrobe.
+        </span>
+      </label>
+      {errors.consent && <p id="consent-problem" className="acct-problem" role="alert">{errors.consent}</p>}
+    </>
   );
   const terms = (
     <div className="acct-auth__legal">
@@ -221,16 +235,7 @@ export function SignIn() {
             <Form label="Create account" check={register}>
               <Email value={email} error={errors.email} onChange={setEmail} />
               <NewPassword label="Password" error={errors.password} />
-              {/* These words are version CONSENT_VERSION in api/src/wardrobe_api/signup.py: change the two together. */}
-              <label className="acct-consent">
-                <input type="checkbox" name="consent" required aria-invalid={errors.consent ? true : undefined}
-                  aria-describedby={errors.consent ? "consent-problem" : undefined} />
-                <span>
-                  I agree to the {words("terms", "terms")} and the {words("privacy notice", "privacy")}, and to my photos being processed to
-                  build my wardrobe.
-                </span>
-              </label>
-              {errors.consent && <p id="consent-problem" className="acct-problem" role="alert">{errors.consent}</p>}
+              {consent}
             </Form>
             <div className="acct-auth__foot">{link("I have an account", "signIn")}</div>
           </>
@@ -273,6 +278,7 @@ export function SignIn() {
             <Form label="Save password" check={replace}>
               <Username email={email} />
               <NewPassword label="New password" error={errors.password} />
+              {consent}
             </Form>
           </>
         )}

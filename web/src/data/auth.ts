@@ -27,7 +27,7 @@ export interface Auth {
 }
 
 /** The version of the words on the sign-up screen. The PreSignUp trigger (api signup.py) accepts only this one. */
-export const CONSENT_VERSION = "2026-12-31";
+export const CONSENT_VERSION = "2027-01-01";
 
 /** The codes the sign-up triggers refuse with, which Cognito passes on inside its error message. */
 const REFUSALS: Record<string, string> = {

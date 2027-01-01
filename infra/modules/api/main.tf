@@ -41,7 +41,7 @@ module "fn" {
         "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem", "dynamodb:ConditionCheckItem",
       ]
       Resource  = [var.table_arn, "${var.table_arn}/index/gsi1"]
-      Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["SYSTEM", "USER#*"] } }
+      Condition = { "ForAllValues:StringLike" = { "dynamodb:LeadingKeys" = ["SYSTEM", "PEOPLE", "USER#*"] } }
     },
     # Presigned upload posts (originals and baked atlases) are signed with this role.
     { Sid = "Upload", Action = ["s3:PutObject"], Resource = ["${var.media_bucket_arn}/in/*", "${var.media_bucket_arn}/img/*"] },

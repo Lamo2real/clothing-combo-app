@@ -23,7 +23,7 @@ from .log import log
 
 CONSENT_ATTRIBUTE = "custom:consent"
 # The version of the words a person agrees to. Change it together with the words on the sign-up screen.
-CONSENT_VERSION = "2026-12-31"
+CONSENT_VERSION = "2027-01-01"
 
 
 class Refused(Exception):

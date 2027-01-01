@@ -3,7 +3,7 @@ import type { Me } from "../../src/shared/api";
 import { fitting, fullMessage, room } from "../../src/screens/capture/limits";
 
 const me = (garments: number, photosToday = 0): Me => ({
-  userId: "u", style: null, onboarded: true,
+  admin: false, userId: "u", style: null, onboarded: true,
   settings: { theme: "auto", sounds: true, haptics: true, occasion: "everyday", place: null },
   usage: { garments, photosToday }, limits: { garments: 1500, photosPerDay: 800 },
 });

@@ -11,6 +11,8 @@ SIDES = ("front", "back", "side")
 GSI1 = "gsi1"
 
 SYSTEM_PK = "SYSTEM"
+# One small item a person, apart from everything they own: all the admin function may read.
+PEOPLE_PK = "PEOPLE"
 PROFILE_SK = "PROFILE"
 CONFIG_SK = "CONFIG"
 GARMENT_PREFIX = "GARMENT#"
@@ -27,6 +29,11 @@ def _segment(value: str) -> str:
 
 def user_pk(sub: str) -> str:
     return f"USER#{_segment(sub)}"
+
+
+def person_sk(sub: str) -> str:
+    """Under PEOPLE."""
+    return _segment(sub)
 
 
 def garment_sk(garment_id: str) -> str:

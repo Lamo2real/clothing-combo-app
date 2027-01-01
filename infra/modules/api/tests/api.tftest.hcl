@@ -84,9 +84,9 @@ run "api_is_scoped_to_its_own_resources" {
   assert {
     condition = alltrue([
       for s in jsondecode(output.policy).Statement :
-      s.Sid != "Data" || s.Condition["ForAllValues:StringLike"]["dynamodb:LeadingKeys"] == ["SYSTEM", "USER#*"]
+      s.Sid != "Data" || s.Condition["ForAllValues:StringLike"]["dynamodb:LeadingKeys"] == ["SYSTEM", "PEOPLE", "USER#*"]
     ])
-    error_message = "Table access is limited to the SYSTEM and USER# partitions."
+    error_message = "Table access is limited to the SYSTEM, PEOPLE and USER# partitions."
   }
 
   assert {

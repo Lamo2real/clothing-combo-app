@@ -6,7 +6,7 @@ import type { MarkChange } from "./http";
 import { sameValue } from "./util";
 
 export type Change = Omit<GarmentPatch, "version">;
-export interface MeChange { style?: StyleId; onboarded?: boolean; settings?: Partial<Settings> }
+export interface MeChange { style?: StyleId; onboarded?: boolean; settings?: Partial<Settings>; consent?: string }
 
 export type Op =
   /** base: what the user saw before editing, to notice that someone else changed the same field. */

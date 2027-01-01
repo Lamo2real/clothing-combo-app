@@ -56,7 +56,7 @@ resource "aws_iam_policy" "boundary" {
       {
         Sid       = "OwnUserPool"
         Effect    = "Allow"
-        Action    = ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDisableUser", "cognito-idp:AdminDeleteUser"]
+        Action    = ["cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminDisableUser", "cognito-idp:AdminDeleteUser", "cognito-idp:AdminEnableUser", "cognito-idp:AdminCreateUser", "cognito-idp:ListUsers", "cognito-idp:ListUsersInGroup"]
         Resource  = "arn:aws:cognito-idp:${local.arn}:userpool/*"
         Condition = { StringEquals = { "aws:ResourceTag/Project" = local.project } }
       },
